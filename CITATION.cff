@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+message: "If you use xrdrefine in a publication, please cite it as below."
+title: "xrdrefine: reproducible, publication-grade XRD refinement"
+abstract: >-
+  A Python toolkit that makes the Jade -> FullProf -> Origin XRD refinement
+  workflow explicit, uncertainty-aware and reproducible, with SHA-256
+  provenance manifests and a validation suite.
+authors:
+  - family-names: "oyhbao"
+    given-names: "oyhbao"
+version: "0.1.0"
+date-released: "2026-12-07"
+license: MIT
+repository-code: "https://github.com/oyhbao/xrd-refine-suite"
+url: "https://github.com/oyhbao/xrd-refine-suite"
+keywords:
+  - XRD
+  - Rietveld refinement
+  - FullProf
+  - Williamson-Hall
+  - reproducibility
+  - crystallography
+preferred-citation:
+  type: software
+  title: "xrdrefine"
+  authors:
+    - family-names: "oyhbao"
+  version: "0.1.0"
+  year: 2026
+  license: MIT

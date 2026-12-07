@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Scientific / generated artefacts
+*.sum
+*.prf
+*.out
+*.chi
+*.hkl
+*.fst
+*.vesta
+*_prof.cif
+!tests/data/reference/*.sum
+
+# Local working data (never publish raw sample data by accident)
+local_data/
+*.dat.dat
+*.xrdml
+*.brml
+*.raw
+*.ras
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

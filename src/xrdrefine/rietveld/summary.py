@@ -1,0 +1,269 @@
+"""Parser for FullProf ``.sum`` output.
+
+The ``.sum`` file is free-form text whose layout changes slightly between
+FullProf versions, so every value is located by a labelled regex rather than
+by line number.  The parser prefers the reliability factors computed on the
+points that carry Bragg intensity (the physically meaningful set for a
+Rietveld fit) and falls back to the conventional ones when that section is
+absent.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional
+
+_NUMBER = r"[-+]?\d+(?:\.\d*)?(?:[EeDd][-+]?\d+)?"
+
+
+def _to_float(token: str) -> Optional[float]:
+    try:
+        return float(token.replace("D", "E").replace("d", "e"))
+    except ValueError:
+        return None
+
+
+@dataclass
+class AtomRecord:
+    label: str
+    x: float
+    y: float
+    z: float
+    biso: float
+    occ: float
+    mult: Optional[int] = None
+
+
+@dataclass
+class RietveldResult:
+    """Everything a publication needs from one FullProf run."""
+
+    rp: float = float("nan")
+    rwp: float = float("nan")
+    rexp: float = float("nan")
+    chi2: float = float("nan")
+    gof: float = float("nan")
+    rp_bragg: float = float("nan")
+    rwp_bragg: float = float("nan")
+    rexp_bragg: float = float("nan")
+    chi2_bragg: float = float("nan")
+    n_refined: int = 0
+    cells: Dict[str, Dict[str, float]] = field(default_factory=dict)
+    atoms: Dict[str, List[AtomRecord]] = field(default_factory=dict)
+    phase_fractions: Dict[str, float] = field(default_factory=dict)
+    bragg_r: Dict[str, float] = field(default_factory=dict)
+    profile: Dict[str, float] = field(default_factory=dict)
+    success: bool = True
+    errors: List[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return {
+            "rp": self.rp,
+            "rwp": self.rwp,
+            "rexp": self.rexp,
+            "chi2": self.chi2,
+            "gof": self.gof,
+            "rp_bragg": self.rp_bragg,
+            "rwp_bragg": self.rwp_bragg,
+            "rexp_bragg": self.rexp_bragg,
+            "chi2_bragg": self.chi2_bragg,
+            "n_refined": self.n_refined,
+            "cells": self.cells,
+            "atoms": {
+                phase: [a.__dict__ for a in records] for phase, records in self.atoms.items()
+            },
+            "phase_fractions": self.phase_fractions,
+            "bragg_r": self.bragg_r,
+            "profile": self.profile,
+            "success": self.success,
+            "errors": self.errors,
+        }
+
+
+_R_FACTORS = re.compile(
+    r"=>\s*Rp:\s*(" + _NUMBER + r")\s+Rwp:\s*(" + _NUMBER + r")\s+"
+    r"Rexp:\s*(" + _NUMBER + r")\s+Chi2:\s*(" + _NUMBER + r")"
+)
+_CELL_LINE = re.compile(r"^\s*(" + _NUMBER + r")\s+(" + _NUMBER + r")\s*$")
+_ATOM_LINE = re.compile(
+    r"^\s*(\S+)\s+("
+    + _NUMBER
+    + r")\(\s*("
+    + _NUMBER
+    + r")\)\s+("
+    + _NUMBER
+    + r")\(\s*("
+    + _NUMBER
+    + r")\)\s+("
+    + _NUMBER
+    + r")\(\s*("
+    + _NUMBER
+    + r")\)\s+("
+    + _NUMBER
+    + r")\(\s*("
+    + _NUMBER
+    + r")\)\s+("
+    + _NUMBER
+    + r")\(\s*("
+    + _NUMBER
+    + r")\)(?:\s+(\d+))?"
+)
+_FRACTION = re.compile(r"Fract\(%\):\s*(" + _NUMBER + r")")
+_BRAGG_R = re.compile(r"Bragg R-factor:\s*(" + _NUMBER + r")")
+_HALFWIDTH = re.compile(r"^\s*(" + _NUMBER + r")\s+(" + _NUMBER + r")\s*$")
+
+
+def parse_sum(path: str) -> RietveldResult:
+    """Parse a FullProf ``.sum`` file into a :class:`RietveldResult`."""
+    if not os.path.isfile(path):
+        raise FileNotFoundError(path)
+    with open(path, "r", encoding="utf-8", errors="replace") as fh:
+        text = fh.read()
+    lines = text.splitlines()
+    result = RietveldResult()
+
+    # --- reliability factors ----------------------------------------
+    markers = [i for i, line in enumerate(lines) if "BRAGG CONTRIBUTIONS" in line.upper()]
+    search_from = markers[0] if markers else 0
+    rmatch = None
+    for line in lines[search_from:]:
+        m = _R_FACTORS.search(line)
+        if m:
+            rmatch = m
+            break
+    if rmatch is None:
+        for line in lines:
+            m = _R_FACTORS.search(line)
+            if m:
+                rmatch = m
+                break
+    if rmatch:
+        result.rp, result.rwp, result.rexp, result.chi2 = (
+            float(v) for v in rmatch.groups()
+        )
+        result.gof = result.chi2
+
+    # conventional set (first occurrence) kept separately
+    for line in lines:
+        m = _R_FACTORS.search(line)
+        if m:
+            result.rp_bragg, result.rwp_bragg, result.rexp_bragg, result.chi2_bragg = (
+                float(v) for v in m.groups()
+            )
+            break
+
+    m = re.search(r"Number of global\s+refined parameters:\s*(\d+)", text)
+    if m:
+        result.n_refined = int(m.group(1))
+
+    # --- cell parameters ---------------------------------------------
+    phase_names: List[str] = []
+    phase_re = re.compile(r"Data for PHASE number:\s*\d+\s+(.*?)\s*$")
+    for line in lines:
+        m = phase_re.search(line)
+        if m:
+            phase_names.append(m.group(1).strip())
+
+    cell_idx = None
+    for i, line in enumerate(lines):
+        if "Cell parameters" in line:
+            cell_idx = i
+            break
+    if cell_idx is not None:
+        values: List[float] = []
+        for line in lines[cell_idx + 1 : cell_idx + 14]:
+            m = _CELL_LINE.match(line)
+            if m:
+                values.append(float(m.group(1)))
+            if len(values) == 6:
+                break
+        if len(values) == 6:
+            name = phase_names[0] if phase_names else "phase1"
+            result.cells[name] = {
+                "a": values[0],
+                "b": values[1],
+                "c": values[2],
+                "alpha": values[3],
+                "beta": values[4],
+                "gamma": values[5],
+            }
+
+    # --- atomic parameters ------------------------------------------
+    atom_start = None
+    for i, line in enumerate(lines):
+        if "ATOM PARAMETERS" in line.upper():
+            atom_start = i + 1
+            break
+    current_phase = phase_names[0] if phase_names else "phase1"
+    if atom_start is not None:
+        records: List[AtomRecord] = []
+        for line in lines[atom_start:]:
+            stripped = line.strip()
+            if not stripped:
+                if records:
+                    break
+                continue
+            if stripped.startswith("=>") or stripped.startswith("Name"):
+                if records:
+                    break
+                continue
+            m = _ATOM_LINE.match(line)
+            if not m:
+                if records:
+                    break
+                continue
+            label = m.group(1)
+            x, y, z, biso, occ = (float(m.group(k)) for k in (2, 4, 6, 8, 10))
+            mult = int(m.group(12)) if m.group(12) else None
+            records.append(AtomRecord(label, x, y, z, biso, occ, mult))
+        if records:
+            result.atoms[current_phase] = records
+
+    # --- phase fractions and Bragg R --------------------------------
+    for name, value in zip(phase_names, _FRACTION.findall(text)):
+        result.phase_fractions[name] = float(value)
+    for name, value in zip(phase_names, _BRAGG_R.findall(text)):
+        result.bragg_r[name] = float(value)
+
+    # --- profile -----------------------------------------------------
+    hw_idx = None
+    for i, line in enumerate(lines):
+        if "Halfwidth parameters" in line:
+            hw_idx = i
+            break
+    if hw_idx is not None:
+        vals: List[float] = []
+        for line in lines[hw_idx + 1 : hw_idx + 6]:
+            m = _HALFWIDTH.match(line)
+            if m:
+                vals.append(float(m.group(1)))
+            if len(vals) == 3:
+                break
+        if len(vals) == 3:
+            result.profile.update({"U": vals[0], "V": vals[1], "W": vals[2]})
+
+    m = re.search(r"Eta\(p-v\) or m\(p-vii\)\s*:\s*(" + _NUMBER + r")", text)
+    if m:
+        result.profile["eta"] = float(m.group(1))
+
+    # --- health ------------------------------------------------------
+    upper = text.upper()
+    if "NORMAL END" not in upper:
+        result.success = False
+        result.errors.append("FullProf did not report a normal end")
+    for line in lines:
+        if "ERROR" in line.upper() and "NO ERROR" not in line.upper():
+            result.errors.append(line.strip())
+    if result.errors:
+        result.success = False
+    return result
+
+
+def rwp_summary(result: RietveldResult) -> str:
+    """One-line publication-ready quality statement."""
+    return (
+        f"Rwp = {result.rwp:.2f} %, Rp = {result.rp:.2f} %, "
+        f"Rexp = {result.rexp:.2f} %, GoF = {result.chi2:.2f}"
+    )
