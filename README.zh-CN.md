@@ -124,6 +124,21 @@ m.reproduce_script(".")
 
 ---
 
+## Agent 技能
+
+`skill/xrd-refinement/SKILL.md` 是一个 DeepSeek Harness 技能：只要出现
+「精修 / Rietveld / FullProf / Jade / 晶胞 / 晶粒尺寸 / Rwp」这类任务，
+agent 会自动按本仓库的流程执行。安装：
+
+```bash
+cp -r skill/xrd-refinement ~/.dsh/skills/
+```
+
+技能里写死了几条硬规则：先加载工具链、报数必带不确定度、严格遵守线宽
+分析的适用区间、进论文的每个结果都要有可还原清单。
+
+---
+
 ## 引用与许可
 
 若本工具对发表有帮助，请通过 [`CITATION.cff`](CITATION.cff) 引用。

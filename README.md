@@ -152,6 +152,23 @@ manifest.json` re-checks every input.
 
 ---
 
+## Agent skill
+
+`skill/xrd-refinement/SKILL.md` is a DeepSeek Harness skill that makes an
+agent follow this workflow automatically whenever a refinement task appears
+("精修", Rietveld, FullProf, Jade, cell parameters, crystallite size, Rwp …).
+Install it by copying the folder into your skills directory:
+
+```bash
+cp -r skill/xrd-refinement ~/.dsh/skills/
+```
+
+The skill encodes the hard rules: load the toolkit first, report
+uncertainties, respect the validity range of line-broadening analysis, and
+emit a reproducibility manifest for anything that goes into a paper.
+
+---
+
 ## Citing
 
 If this toolkit contributes to a publication, please cite it via
