@@ -28,7 +28,7 @@ from typing import Dict, List, Optional
 from ..io.jade import JadePeak, read_jade_peaks, write_jade_pattern, write_jade_peak_table
 from ..pattern import Pattern
 
-JADE_DEFAULT = r"D:\MDI Jade 6\jade6.exe"
+JADE_DEFAULT = os.environ.get("JADE_EXE", r"D:\MDI Jade 6\jade6.exe")
 
 #: The procedure verified against MDI Jade 6.5 on this workstation.
 JADE_PROCEDURE: List[Dict[str, str]] = [
