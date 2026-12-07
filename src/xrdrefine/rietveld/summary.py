@@ -51,6 +51,7 @@ class RietveldResult:
     rexp_bragg: float = float("nan")
     chi2_bragg: float = float("nan")
     n_refined: int = 0
+    phase_count: int = 0
     cells: Dict[str, Dict[str, float]] = field(default_factory=dict)
     atoms: Dict[str, List[AtomRecord]] = field(default_factory=dict)
     phase_fractions: Dict[str, float] = field(default_factory=dict)
@@ -72,6 +73,7 @@ class RietveldResult:
             "rexp_bragg": self.rexp_bragg,
             "chi2_bragg": self.chi2_bragg,
             "n_refined": self.n_refined,
+            "phase_count": self.phase_count,
             "cells": self.cells,
             "atoms": {
                 phase: [a.__dict__ for a in records] for phase, records in self.atoms.items()
@@ -171,56 +173,59 @@ def parse_sum(path: str) -> RietveldResult:
     if m:
         result.n_refined = int(m.group(1))
 
-    # --- cell parameters ---------------------------------------------
+    # --- phase names -------------------------------------------------
     phase_names: List[str] = []
-    phase_re = re.compile(r"Data for PHASE number:\s*\d+\s+(.*?)\s*$")
     for line in lines:
-        m = phase_re.search(line)
+        m = re.search(r"Data for PHASE number:\s*\d+\s+(.*?)\s*$", line)
         if m:
             phase_names.append(m.group(1).strip())
+    if not phase_names:
+        declared = 0
+        for line in lines:
+            m = re.search(r"=>\s*Phase No\.\s*(\d+)", line)
+            if m:
+                declared = max(declared, int(m.group(1)))
+        phase_names = [f"phase{i + 1}" for i in range(declared)]
 
-    cell_idx = None
-    for i, line in enumerate(lines):
-        if "Cell parameters" in line:
-            cell_idx = i
-            break
-    if cell_idx is not None:
+    def _phase_name(index: int) -> str:
+        if index < len(phase_names):
+            return phase_names[index]
+        return f"phase{index + 1}"
+
+    # --- cell parameters (one block per phase) ------------------------
+    cell_starts = [i for i, line in enumerate(lines) if "Cell parameters" in line]
+    for index, start in enumerate(cell_starts):
         values: List[float] = []
         esds: List[float] = []
-        for line in lines[cell_idx + 1 : cell_idx + 14]:
+        for line in lines[start + 1 : start + 14]:
             m = _CELL_LINE.match(line)
             if m:
                 values.append(float(m.group(1)))
                 esds.append(float(m.group(2)))
             if len(values) == 6:
                 break
-        if len(values) == 6:
-            name = phase_names[0] if phase_names else "phase1"
-            result.cells[name] = {
-                "a": values[0],
-                "b": values[1],
-                "c": values[2],
-                "alpha": values[3],
-                "beta": values[4],
-                "gamma": values[5],
-                "a_esd": esds[0],
-                "b_esd": esds[1],
-                "c_esd": esds[2],
-                "alpha_esd": esds[3],
-                "beta_esd": esds[4],
-                "gamma_esd": esds[5],
-            }
+        if len(values) != 6:
+            continue
+        result.cells[_phase_name(index)] = {
+            "a": values[0],
+            "b": values[1],
+            "c": values[2],
+            "alpha": values[3],
+            "beta": values[4],
+            "gamma": values[5],
+            "a_esd": esds[0],
+            "b_esd": esds[1],
+            "c_esd": esds[2],
+            "alpha_esd": esds[3],
+            "beta_esd": esds[4],
+            "gamma_esd": esds[5],
+        }
 
-    # --- atomic parameters ------------------------------------------
-    atom_start = None
-    for i, line in enumerate(lines):
-        if "ATOM PARAMETERS" in line.upper():
-            atom_start = i + 1
-            break
-    current_phase = phase_names[0] if phase_names else "phase1"
-    if atom_start is not None:
+    # --- atomic parameters (one block per phase) ---------------------
+    atom_starts = [i for i, line in enumerate(lines) if "ATOM PARAMETERS" in line.upper()]
+    for index, start in enumerate(atom_starts):
         records: List[AtomRecord] = []
-        for line in lines[atom_start:]:
+        for line in lines[start + 1 :]:
             stripped = line.strip()
             if not stripped:
                 if records:
@@ -240,13 +245,26 @@ def parse_sum(path: str) -> RietveldResult:
             mult = int(m.group(12)) if m.group(12) else None
             records.append(AtomRecord(label, x, y, z, biso, occ, mult))
         if records:
-            result.atoms[current_phase] = records
+            result.atoms[_phase_name(index)] = records
 
-    # --- phase fractions and Bragg R --------------------------------
-    for name, value in zip(phase_names, _FRACTION.findall(text)):
-        result.phase_fractions[name] = float(value)
-    for name, value in zip(phase_names, _BRAGG_R.findall(text)):
-        result.bragg_r[name] = float(value)
+    # --- phase fractions and Bragg R (one line per phase) -----------
+    fraction_values = _FRACTION.findall(text)
+    for index, value in enumerate(fraction_values):
+        result.phase_fractions[_phase_name(index)] = float(value)
+    bragg_values = [
+        m.group(1)
+        for m in (
+            _BRAGG_R.search(line)
+            for line in lines
+            if "Bragg R-factor" in line and "Weighted Average" not in line
+        )
+        if m
+    ]
+    for index, value in enumerate(bragg_values):
+        result.bragg_r[_phase_name(index)] = float(value)
+    result.phase_count = max(
+        len(result.cells), len(result.atoms), len(result.phase_fractions), len(phase_names)
+    )
 
     # --- profile -----------------------------------------------------
     hw_idx = None

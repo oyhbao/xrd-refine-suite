@@ -82,6 +82,42 @@ origin.plot_rietveld(
 
 ---
 
+### 多相精修
+
+两相控制文件和单相完全不是一回事：每相要有自己的标度、晶胞与布拉格刻度，
+而**重复的精修码会被 FullProf 当成约束**，把两个参数绑在一起。`sanitise_multi_phase`
+给每相独立的码段，并把失控的择优取向复位：
+
+```python
+from xrdrefine.multiphase import sanitise_multi_phase
+
+res = run_joint_workflow(
+    "BFO_H1.dat.dat", "work/two-phase",
+    template_pcr="BFO_H1 - pbnm.pcr",
+    edit_control=lambda doc: sanitise_multi_phase(doc, ncy=20),
+    origin_image="rietveld.png", origin_project="rietveld.opju",
+    run_origin=True,
+)
+for phase in res.results["phases"]:
+    print(phase["name"], phase["fraction_percent"], phase["cell"]["a"], phase["bragg_r"])
+```
+
+结果逐相给出：相含量、晶胞 ± e.s.d.、原子、Bragg R、反射数。`fraction_check`
+校验相含量之和为 100%，`rwp_gain` 量化"加第二相到底值不值"。
+
+两相 BiFeO3 实测（R3c + Pbnm）：
+
+| 相 | 相含量 | a (Å) | c (Å) | Bragg R | 反射数 |
+|---|---:|---:|---:|---:|---:|
+| R3c | 83.9 % | 5.65192 | 13.82595 | 29.8 | 30 |
+| Pbnm | 16.1 % | 5.43298 | 7.84723 | 95.3 | 91 |
+
+Rwp = 28.5%，GoF = 3.96，原始文件未变。**Pbnm 的 Bragg R 很差，我如实报出来**：
+16% 含量配 R_Bragg≈95% 说明第二相约束不足。专业做法是先把 Pbnm 晶胞固定到
+文献值（或改善背景）再报这个数，而不是直接写 16%。
+
+---
+
 ## 一次运行产出什么
 
 ```

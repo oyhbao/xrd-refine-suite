@@ -4,6 +4,27 @@ All notable changes are documented here.  The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] — 2026-12-07
+
+### Added — multi-phase refinement
+
+- `.sum` parsing is now genuinely per phase: every cell block, atom block,
+  Bragg R and weight fraction is assigned to ``phase1``, ``phase2`` ...
+  instead of only the first phase.
+- `.hkl` parsing returns ``{phase: [reflections]}``, so the Origin figure can
+  draw one Bragg tick colour per phase.
+- `xrdrefine.multiphase`: `sanitise_multi_phase` (unique scale/cell code per
+  phase, neutral Pref1), `phase_summaries`, `fraction_check` (fractions must
+  sum to 100 %) and `rwp_gain` (does the second phase earn its place).
+- `results.json` now contains a `phases` list with fraction, cell, atoms,
+  Bragg R and reflection count.
+- Worked two-phase BiFeO3 example (R3c + Pbnm, Rwp 28.5 %), including the
+  honest caveat that a phase with R_Bragg ≈ 95 % is not well constrained.
+- Engine fix: a `PcrDocument` loaded from a template may be written to the
+  staged copy (the guard still protects the original).
+- `set_ncy` can widen the NCY field when a two-digit cycle count is needed.
+
+
 ## [0.2.2] — 2026-12-07
 
 ### Added — figure palette matched to the journal style

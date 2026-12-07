@@ -19,6 +19,7 @@ from __future__ import annotations
 import csv
 import json
 import os
+import re
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,13 +41,28 @@ class Reflection:
     fwhm: float
     f2: float
     sf2: float
+    phase: str = "phase1"
 
 
-def read_hkl(path: str | os.PathLike) -> List[Reflection]:
-    """Parse FullProf's ``.hkl`` reflection list."""
-    reflections: List[Reflection] = []
+_PHASE_HEADER = re.compile(r"Phase No\.:\s*(\d+)")
+
+
+def read_hkl_phases(path: str | os.PathLike) -> Dict[str, List[Reflection]]:
+    """Parse a multi-phase ``.hkl`` into ``{phase: [reflections]}``.
+
+    Phases are keyed ``phase1``, ``phase2`` ... to match the keys used by the
+    ``.sum`` parser, so cells, atoms, fractions and Bragg positions line up
+    without relying on a free-text phase name.
+    """
+    phases: Dict[str, List[Reflection]] = {}
+    current = "phase1"
     with open(path, "r", encoding="utf-8", errors="replace") as fh:
         for line in fh:
+            header = _PHASE_HEADER.search(line)
+            if header:
+                current = f"phase{int(header.group(1))}"
+                phases.setdefault(current, [])
+                continue
             stripped = line.strip()
             if not stripped or stripped.startswith("!") or "reflections" in stripped.lower():
                 continue
@@ -64,10 +80,23 @@ def read_hkl(path: str | os.PathLike) -> List[Reflection]:
             except ValueError:
                 continue
             d = 1.0 / (2.0 * sin_over_lambda) if sin_over_lambda > 0 else float("nan")
-            reflections.append(
-                Reflection(h, k, l, multiplicity, d, two_theta, fwhm, f2, sf2)
+            phases.setdefault(current, []).append(
+                Reflection(h, k, l, multiplicity, d, two_theta, fwhm, f2, sf2, current)
             )
-    return reflections
+    return phases
+
+
+def read_hkl(path: str | os.PathLike) -> List[Reflection]:
+    """Parse FullProf's ``.hkl`` reflection list (all phases, flattened)."""
+    phases = read_hkl_phases(path)
+    if not phases:
+        return []
+    if len(phases) == 1:
+        return next(iter(phases.values()))
+    flat: List[Reflection] = []
+    for reflections in phases.values():
+        flat.extend(reflections)
+    return flat
 
 
 def build_columns(
@@ -122,16 +151,33 @@ def write_multicolumns(
                 row.append(f"{prf.background[i]:.3f}")
             fh.write("\t".join(row) + "\n")
         fh.write("# section=bragg\n")
-        fh.write("2theta\td\th\tk\tl\tmult\n")
+        fh.write("phase\t2theta\td\th\tk\tl\tmult\n")
         for r in reflections:
             fh.write(
-                f"{r.two_theta:.5f}\t{r.d:.5f}\t{r.h}\t{r.k}\t{r.l}\t{r.multiplicity}\n"
+                f"{r.phase}\t{r.two_theta:.5f}\t{r.d:.5f}\t{r.h}\t{r.k}\t{r.l}\t{r.multiplicity}\n"
             )
     return target
 
 
 def results_dict(result: RietveldResult, reflections: Sequence[Reflection]) -> Dict[str, object]:
-    """Publication-oriented summary of one refinement."""
+    """Publication-oriented summary of one refinement, phase by phase."""
+    by_phase: Dict[str, List[Reflection]] = {}
+    for reflection in reflections:
+        by_phase.setdefault(reflection.phase, []).append(reflection)
+
+    phases = []
+    for name, cell in result.cells.items():
+        phases.append(
+            {
+                "name": name,
+                "cell": cell,
+                "atoms": [atom.__dict__ for atom in result.atoms.get(name, [])],
+                "fraction_percent": result.phase_fractions.get(name),
+                "bragg_r": result.bragg_r.get(name),
+                "n_reflections": len(by_phase.get(name, [])),
+            }
+        )
+
     payload: Dict[str, object] = {
         "Rwp": result.rwp,
         "Rp": result.rp,
@@ -139,6 +185,7 @@ def results_dict(result: RietveldResult, reflections: Sequence[Reflection]) -> D
         "chi2": result.chi2,
         "GoF": result.gof,
         "n_refined": result.n_refined,
+        "phase_count": result.phase_count or len(phases),
         "n_reflections": len(reflections),
         "cells": result.cells,
         "atoms": {
@@ -147,6 +194,7 @@ def results_dict(result: RietveldResult, reflections: Sequence[Reflection]) -> D
         "phase_fractions": result.phase_fractions,
         "bragg_r": result.bragg_r,
         "profile": result.profile,
+        "phases": phases,
         "warnings": result.warnings,
         "errors": result.errors,
     }

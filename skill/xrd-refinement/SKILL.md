@@ -163,6 +163,31 @@ v.assert_untouched()
 
 ---
 
+### 2.5 多相精修（R3c+Pbnm、Pm-3m+R3c 等）
+
+两相不是"多写一个相块"就完了：
+
+1. **每相必须有独立的精修码**。FullProf 把重复的非零 code 当约束，两相共用
+   `11.00` 会被绑在一起。用 `sanitise_multi_phase` 一次修好；
+2. **择优取向先复位**（Pref1=1.0、code=0），失控的 Pref1（如 146）会直接发散；
+3. 先精修两相标度 + 晶胞，再逐步放原子/温度因子；
+4. 结果**逐相**报：相含量、晶胞 ± e.s.d.、原子、Bragg R、反射数；
+5. 用 `fraction_check` 校验相含量和 = 100%，用 `rwp_gain` 说明第二相是否值得。
+
+```python
+from xrdrefine.multiphase import sanitise_multi_phase
+res = run_joint_workflow(raw, work, template_pcr=two_phase_pcr,
+    edit_control=lambda doc: sanitise_multi_phase(doc, ncy=20),
+    origin_image="rietveld.png", origin_project="rietveld.opju", run_origin=True)
+for ph in res.results["phases"]:
+    print(ph["name"], ph["fraction_percent"], ph["bragg_r"], ph["cell"]["a"])
+```
+
+**判据**：第二相的 Bragg R 若很差（>50%），即使相含量看起来"合理"也不能直接
+写进论文——要把该相晶胞固定到文献值、改善背景，或明确标注"约束不足"。
+
+---
+
 ## 3. 质量闸门（论文级）
 
 - Rwp < 15%（实验室数据、峰形良好）；GoF 接近 1；

@@ -147,8 +147,17 @@ class PcrDocument:
         self.replace_tokens(index + 1, [lambda1, lambda2, ratio], decimals=6)
 
     def set_ncy(self, ncy: int) -> None:
-        index = self.find_line_regex(r"NCY\s+Eps")
-        self.replace_token_text(index + 1, 0, str(int(ncy)))
+        index = self.find_line_regex(r"NCY\s+Eps") + 1
+        line = self.lines[index]
+        spans = self.token_spans(line)
+        start, end = spans[0]
+        text = str(int(ncy))
+        if len(text) <= end - start:
+            self.replace_token_text(index, 0, text)
+        else:
+            # The NCY block is read list-directed, so widening the first field
+            # is safe; the remaining fields keep their order.
+            self.lines[index] = line[:start] + text + line[end:]
 
     # ------------------------------------------------------------------
     def write(self, path: str | os.PathLike) -> Path:

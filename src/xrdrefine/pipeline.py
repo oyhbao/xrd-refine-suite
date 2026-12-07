@@ -120,7 +120,11 @@ def run_joint_workflow(
 
     # -- FullProf ---------------------------------------------------------
     if template_pcr is not None:
-        stem = Path(template_pcr).stem
+        import re
+
+        # FullProf is happier without spaces in the control-file stem, and a
+        # stable stem keeps the .pcr/.dat/.sum/.hkl family together.
+        stem = re.sub(r"[^A-Za-z0-9_.-]", "_", Path(template_pcr).stem)
         dat_source = workdir_path / f"{stem}_input.dat"
         if not dat_source.exists():
             if staged.suffix.lower() == ".dat":
@@ -152,6 +156,7 @@ def run_joint_workflow(
 
         if run.result is not None and (workdir_path / f"{stem}.prf").is_file():
             prf, reflections = project_mod.load_project(workdir_path, stem)
+            hkl_phases = project_mod.read_hkl_phases(workdir_path / f"{stem}.hkl")
 
             # Project bundle: .pcr .cif .sum .hkl (+ .dat .prf .out)
             result.project = project_mod.collect_artifacts(
@@ -187,7 +192,11 @@ def run_joint_workflow(
                         prf.y_obs,
                         prf.y_calc,
                         difference=prf.y_diff,
-                        bragg_positions=[r.two_theta for r in reflections],
+                        bragg_positions={
+                            name: [r.two_theta for r in group]
+                            for name, group in hkl_phases.items()
+                        }
+                        or None,
                         rwp=run.result.rwp,
                         out_image=origin_image,
                         out_project=origin_project,

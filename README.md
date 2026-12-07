@@ -89,6 +89,48 @@ origin.plot_rietveld(
 
 ---
 
+### Multi-phase refinement
+
+A two-phase control file is a different animal: each phase needs its own
+scale, cell and Bragg ticks, and a repeated refinement code silently couples
+two parameters (FullProf treats it as a constraint).  `sanitise_multi_phase`
+gives every phase its own code block and neutralises runaway preferred
+orientation:
+
+```python
+from xrdrefine.multiphase import sanitise_multi_phase
+
+res = run_joint_workflow(
+    "BFO_H1.dat.dat", "work/two-phase",
+    template_pcr="BFO_H1 - pbnm.pcr",
+    edit_control=lambda doc: sanitise_multi_phase(doc, ncy=20),
+    origin_image="rietveld.png", origin_project="rietveld.opju",
+    run_origin=True,
+)
+for phase in res.results["phases"]:
+    print(phase["name"], phase["fraction_percent"], phase["cell"]["a"], phase["bragg_r"])
+```
+
+The result is per phase: weight fraction, cell ± e.s.d., atoms, Bragg R and
+the number of reflections.  `fraction_check` verifies that the fractions sum
+to 100 %, and `rwp_gain` quantifies whether the second phase actually earns
+its place.
+
+Worked example on the two-phase BiFeO3 project (R3c + Pbnm):
+
+| phase | fraction | a (Å) | c (Å) | Bragg R | reflections |
+|---|---:|---:|---:|---:|---:|
+| R3c | 83.9 % | 5.65192 | 13.82595 | 29.8 | 30 |
+| Pbnm | 16.1 % | 5.43298 | 7.84723 | 95.3 | 91 |
+
+Rwp = 28.5 %, GoF = 3.96, raw file unchanged.  The poor Bragg R of Pbnm is
+reported rather than hidden: a 16 % fraction with R_Bragg ≈ 95 % is *not*
+a well-constrained second phase.  A professional would fix the Pbnm cell to
+literature values (or refine it against a better background) before quoting
+that number.
+
+---
+
 ## What one run produces
 
 ```

@@ -53,7 +53,9 @@ def prepare_control_file(
 
     shutil.copy2(template, target_pcr)
     shutil.copy2(Path(staged_dat).resolve(), target_dat)
-    doc = PcrDocument.load(target_pcr)
+    # Load from the *template* so the write guard protects the original; the
+    # edited document is written to the staged copy, never back to the source.
+    doc = PcrDocument.load(template)
     return doc, target_dat
 
 
