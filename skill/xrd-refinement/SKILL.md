@@ -45,7 +45,7 @@ whenToUse: >
 | 组件 | 路径 / 版本 |
 |---|---|
 | 仓库 | `D:\deepseek harness\deepharness\xrd-refine-suite` |
-| Python 包 | `xrdrefine` 0.2.1（editable 安装） |
+| Python 包 | `xrdrefine` 0.2.2（editable 安装） |
 | FullProf | `C:\FullProf_Suite\fp2k.exe`（7.30） |
 | Jade | `D:\MDI Jade 6\jade6.exe`（6.5，无 COM，Plus 模块未授权） |
 | Origin | `C:\Program Files\OriginLab\Origin2024\Origin64.exe`（COM 可用，`originpro` 已装） |
@@ -122,12 +122,16 @@ doc.write(workdir + "/edited.pcr")
 from xrdrefine import project
 prf, reflections = project.load_project(workdir, stem)
 project.write_multicolumns(workdir + "/multicolumns.txt", prf, reflections)
-# Origin COM：
+# Origin COM（配色默认 paper-small-2025：黑圈/红线/蓝线/黄绿刻度）
 from xrdrefine.engines import origin
 origin.plot_rietveld(prf.two_theta, prf.y_obs, prf.y_calc, difference=prf.y_diff,
-                     bragg_positions=[r.two_theta for r in reflections], rwp=run.result.rwp,
+                     bragg_positions={"R3c": pos_a, "Pbnm": pos_b},
+                     rwp=run.result.rwp, theme="paper-small-2025",
                      out_image="rietveld.png", out_project="rietveld.opju")
 ```
+
+**配色必须与目标期刊一致**（`xrdrefine.themes`）：实测=黑色空心圆、计算=红、
+差值=蓝、布拉格=黄（第一相）/绿（第二相）。多相时用 dict 逐相给位置与颜色。
 
 **⑤ 收尾**
 

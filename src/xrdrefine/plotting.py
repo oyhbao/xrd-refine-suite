@@ -20,6 +20,9 @@ import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.axes import Axes  # noqa: E402
 
 from .pattern import Pattern  # noqa: E402
+from . import themes as _themes  # noqa: E402
+
+_T = _themes.PAPER
 
 _PUBLICATION_RC = {
     "font.family": "DejaVu Sans",
@@ -81,7 +84,7 @@ def plot_rietveld(
     *,
     difference: Optional[Sequence[float]] = None,
     bragg_positions: Optional[Sequence[float]] = None,
-    bragg_color: str = "#2b8a3e",
+    bragg_color: Optional[str] = None,
     rwp: Optional[float] = None,
     ax: Optional[Axes] = None,
     title: Optional[str] = None,
@@ -106,19 +109,19 @@ def plot_rietveld(
     ax.minorticks_on()
     ax.tick_params(which="both", width=0.8)
 
-    ax.plot(x, yo, "o", ms=1.4, mfc="none", mec="#1f1f1f", mew=0.5, label="observed")
-    ax.plot(x, yc, "-", color="#c92a2a", lw=1.0, label="calculated")
+    ax.plot(x, yo, "o", ms=1.4, mfc="none", mec=_T.observed_color, mew=0.5, label="observed")
+    ax.plot(x, yc, "-", color=_T.calculated_color, lw=1.0, label="calculated")
 
     span = float(np.max(yo) - np.min(yo))
     offset = -0.22 * span if span > 0 else -1.0
-    ax.plot(x, yd + offset, "-", color="#1971c2", lw=0.8, label="difference")
+    ax.plot(x, yd + offset, "-", color=_T.difference_color, lw=0.8, label="difference")
     ax.axhline(offset, color="#868e96", lw=0.5, ls=":")
 
     if bragg_positions:
         tick_lo = offset - 0.06 * span
         tick_hi = offset - 0.02 * span
         for pos in bragg_positions:
-            ax.plot([pos, pos], [tick_lo, tick_hi], color=bragg_color, lw=0.8)
+            ax.plot([pos, pos], [tick_lo, tick_hi], color=bragg_color or _T.bragg_color(0), lw=0.8)
 
     ax.set_xlabel(r"$2\theta$ (degree)")
     ax.set_ylabel("Intensity (counts)")

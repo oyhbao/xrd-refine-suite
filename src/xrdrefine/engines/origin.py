@@ -4,11 +4,15 @@ Origin exposes a COM automation server, so the figure can be produced by the
 same software the group already uses, while the data still comes from the
 parsed FullProf output.
 
-The graph is built through Origin's own LabTalk ``plotxy`` command rather than
-``GLayer.add_plot``: the latter creates a plot object but does not always
-attach the worksheet range, which yields an empty 0-1 axis.  ``plotxy`` is the
-command a user would run in the Script Window, so the result stays
-reproducible by hand.
+The graph is built through Origin's own LabTalk ``plotxy`` command for the
+first series (the command a user would type in the Script Window), then
+``GLayer.add_plot`` appends the remaining series.  A single ``plotxy`` over
+several columns produced a spurious connecting segment on this build, which is
+why the two-step form is used.
+
+Colours follow :mod:`xrdrefine.themes` (black open circles, red calculated,
+blue difference, yellow/green Bragg ticks), matched to the group's target
+journal figures.
 
 When Origin (or ``originpro``) is unavailable, the bridge degrades to a
 self-describing ASCII file plus a LabTalk script, which is deliberately *not*
@@ -20,9 +24,11 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Optional, Sequence
+from typing import Dict, Optional, Sequence, Union
 
 import numpy as np
+
+from .. import themes as theme_mod
 
 
 def available() -> bool:
@@ -54,11 +60,10 @@ class OriginFigure:
     note: str
 
 
-def _pad(values: Sequence[float], length: int) -> list:
-    out = list(values)
-    if len(out) < length:
-        out.extend([float("nan")] * (length - len(out)))
-    return out
+def _bragg_pairs(positions: Union[Sequence[float], Dict[str, Sequence[float]]]):
+    if isinstance(positions, dict):
+        return list(positions.items())
+    return [("Bragg", list(positions))]
 
 
 def plot_rietveld(
@@ -67,23 +72,18 @@ def plot_rietveld(
     calculated: Sequence[float],
     *,
     difference: Optional[Sequence[float]] = None,
-    bragg_positions: Optional[Sequence[float]] = None,
+    bragg_positions: Optional[Union[Sequence[float], Dict[str, Sequence[float]]]] = None,
     rwp: Optional[float] = None,
     out_image: str,
     out_project: Optional[str] = None,
     title: str = "Rietveld refinement",
     visible: bool = False,
+    theme: Optional[str] = None,
 ) -> OriginFigure:
     """Create an observed/calculated/difference figure inside Origin.
 
-    Layout (the convention used in the group):
-
-    * column 1: 2-theta (X)
-    * column 2: observed (Y)
-    * column 3: calculated (Y)
-    * column 4: observed - calculated, displaced below the pattern (Y)
-    * columns 5-6: Bragg positions as vertical tick segments (X, Y),
-      padded with NaN so they coexist with the profile columns.
+    ``bragg_positions`` may be a plain sequence (one phase) or a mapping
+    ``{phase_name: positions}`` (several phases, each with its own colour).
 
     Requires a licensed Origin installation and the ``originpro`` package.
     """
@@ -91,6 +91,7 @@ def plot_rietveld(
     yo = np.asarray(observed, dtype=float)
     yc = np.asarray(calculated, dtype=float)
     yd = np.asarray(difference, dtype=float) if difference is not None else yo - yc
+    palette = theme_mod.get(theme)
 
     try:
         import originpro as op
@@ -105,26 +106,19 @@ def plot_rietveld(
 
     span = float(np.max(yo) - np.min(yo)) or 1.0
     base = float(np.min(yo))
-    offset = base - 0.28 * span
-    diff_plot = yd + offset
+    diff_plot = yd + base - 0.28 * span
     tick_base = base - 0.34 * span
-    tick_top = tick_base + 0.07 * span
+    tick_top = tick_base + 0.08 * span
 
-    n = x.size
     op.set_show(visible)
     wks = op.new_sheet("w", "Rietveld")
     wks.from_list(0, x.tolist(), "2theta", "degree")
-    wks.from_list(1, yo.tolist(), "observed", "counts")
+    wks.from_list(1, yo.tolist(), "Intensity", "counts")
     wks.from_list(2, yc.tolist(), "calculated", "counts")
     wks.from_list(3, diff_plot.tolist(), "Yobs-Ycalc", "counts")
     wks.activate()
 
-    # The main graph carries the three profile series.  plotxy creates the
-    # first plot (the command a user would type in the Script Window), then
-    # add_plot appends the remaining columns to the same layer -- plotting
-    # "(1,2:4)" in one call produced a spurious connecting segment on this
-    # Origin build.
-    op.lt_exec("plotxy iy:=(1,2) plot:=200;")
+    op.lt_exec("plotxy iy:=(1,2) plot:=201;")  # 201: scatter for the observed
     op.wait()
 
     graphs = op.graph_list()
@@ -134,21 +128,47 @@ def plot_rietveld(
     layer = graph[0]
     layer.add_plot(wks, 2, 0)
     layer.add_plot(wks, 3, 0)
-    op.wait()
 
+    bragg_plots = []
     if bragg_positions:
-        bragg = op.new_sheet("w", "Bragg")
-        bragg.from_list(0, [float(p) for p in bragg_positions], "2theta", "degree")
-        bragg.from_list(1, [tick_top] * len(bragg_positions), "tick", "counts")
+        for index, (label, positions) in enumerate(_bragg_pairs(bragg_positions)):
+            bx: list = []
+            by: list = []
+            for pos in positions:
+                bx.extend([float(pos), float(pos), float("nan")])
+                by.extend([tick_base, tick_top, float("nan")])
+            sheet = op.new_sheet("w", f"Bragg{index + 1}")
+            sheet.from_list(0, bx, f"{label} 2theta", "degree")
+            sheet.from_list(1, by, "tick", "counts")
+            bragg_plots.append(layer.add_plot(sheet, 1, 0))
+
+    op.wait()
+    plots = layer.plot_list()
     try:
-        graph.lname = title
-    except Exception:  # pragma: no cover
+        obs_plot = plots[0]
+        obs_plot.color = palette.observed_color
+        obs_plot.symbol_kind = palette.observed_symbol
+        obs_plot.symbol_size = palette.observed_symbol_size
+        if palette.observed_open:
+            try:
+                obs_plot.symbol_interior = False
+            except Exception:  # pragma: no cover - cosmetic
+                pass
+        plots[1].color = palette.calculated_color
+        plots[1].symbol_kind = 0
+        plots[2].color = palette.difference_color
+        plots[2].symbol_kind = 0
+        for index, plot in enumerate(bragg_plots):
+            plot.color = palette.bragg_color(index)
+            plot.symbol_kind = 0
+    except Exception:  # pragma: no cover - styling is cosmetic
         pass
+
     try:
-        graph.lt_exec('layer.x.label$="2\\g(q) (degree)"; layer.y.label$="Intensity (counts)";')
-        if rwp is not None:
-            graph.lt_exec(f'text -s "Rwp = {rwp:.2f} %";')
-    except Exception:  # pragma: no cover - cosmetic only
+        graph.activate()
+        op.lt_exec('layer.x.label$="2\\g(q) (degree)";')
+        op.lt_exec('layer.y.label$="Intensity (counts)";')
+    except Exception:  # pragma: no cover
         pass
 
     image_path = Path(out_image)
@@ -163,7 +183,7 @@ def plot_rietveld(
         image=str(image_path),
         project=str(project_path) if project_path else None,
         automated=True,
-        note="figure and .opju project created by Origin automation",
+        note=f"figure and .opju project created by Origin automation (theme={palette.name})",
     )
 
 

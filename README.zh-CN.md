@@ -64,6 +64,24 @@ xrdrefine update
 
 ---
 
+### 图配色
+
+配色对齐目标期刊的 Rietveld 图：**实测=黑色空心圆、计算=红线、差值=蓝线、
+布拉格刻度=黄色（第一相）/绿色（第二相）**。配色定义在 `xrdrefine.themes`，
+Origin 自动化与 matplotlib 备用图共用同一套：
+
+```python
+from xrdrefine.engines import origin
+origin.plot_rietveld(
+    prf.two_theta, prf.y_obs, prf.y_calc, difference=prf.y_diff,
+    bragg_positions={"Pm-3m": pos_a, "R3c": pos_b},   # 逐相配色
+    theme="paper-small-2025",
+    out_image="rietveld.png", out_project="rietveld.opju",
+)
+```
+
+---
+
 ## 一次运行产出什么
 
 ```

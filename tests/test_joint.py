@@ -169,3 +169,14 @@ def test_origin_fallback_writes_ascii_and_script(tmp_path):
     )
     assert Path(files["ascii"]).is_file()
     assert Path(files["script"]).is_file()
+
+
+def test_paper_theme_matches_journal_palette():
+    from xrdrefine import themes
+
+    palette = themes.get("paper-small-2025")
+    assert palette.observed_color.lower() == "#000000"
+    assert palette.calculated_color.lower() == "#e00000"
+    assert palette.difference_color.lower() == "#1f4eba"
+    assert len(palette.bragg_colors) >= 2
+    assert themes.get().name == palette.name

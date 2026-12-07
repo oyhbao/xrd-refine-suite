@@ -1,8 +1,22 @@
-﻿# Changelog
+# Changelog
 
 All notable changes are documented here.  The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
+
+## [0.2.2] — 2026-12-07
+
+### Added — figure palette matched to the journal style
+
+- `xrdrefine.themes` with the ``paper-small-2025`` palette taken from the
+  Rietveld figures in the group's target journal (observed black open
+  circles, calculated red, difference blue, Bragg ticks yellow/green), plus
+  a colour-blind-safe alternative.
+- `engines.origin.plot_rietveld` now accepts a `theme` and a per-phase Bragg
+  mapping (`{"Pm-3m": [...], "R3c": [...]}`), styles the plots through the
+  Origin `Plot` object and saves the themed `.opju`.
+- The matplotlib fallback uses the same palette, so both renderers agree.
+- Test asserting the journal palette values.
 
 ## [0.2.1] — 2026-12-07
 

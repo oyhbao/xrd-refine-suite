@@ -69,6 +69,26 @@ xrdrefine update
 
 ---
 
+### Figure theme
+
+Colours are matched to the Rietveld figures in the target journal:
+**observed = black open circles, calculated = red, difference = blue,
+Bragg ticks = yellow (phase 1) / green (phase 2)**.  The palette lives in
+`xrdrefine.themes` and is used by both the Origin automation and the
+matplotlib fallback:
+
+```python
+from xrdrefine.engines import origin
+origin.plot_rietveld(
+    prf.two_theta, prf.y_obs, prf.y_calc, difference=prf.y_diff,
+    bragg_positions={"Pm-3m": pos_a, "R3c": pos_b},   # per-phase colours
+    theme="paper-small-2025",
+    out_image="rietveld.png", out_project="rietveld.opju",
+)
+```
+
+---
+
 ## What one run produces
 
 ```
