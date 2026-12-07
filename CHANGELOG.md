@@ -4,6 +4,15 @@ All notable changes are documented here.  The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.3] — 2026-12-07
+
+### Changed
+
+- New MDI Jade 6.5 installation detected at
+  `C:\Program Files (x86)\MDI Jade 6\jade6.exe` (version 6.05.0026); the
+  bridge default now points there, still overridable with `JADE_EXE`.
+  The new build registers no COM automation interface either, so Jade
+  remains a file bridge (input + procedure + exported peak table).
 ## [0.3.2] — 2026-12-07
 
 ### Changed
@@ -148,5 +157,6 @@ Refinement is no longer re-implemented in Python.  The package is a
 - Bruker `.raw`/`.brml` are not parsed natively (deliberate).
 - Line-broadening cross-checks are unreliable above ~1 纰宮 or for heavily
   overlapping peaks; use Rietveld there.
+
 
 

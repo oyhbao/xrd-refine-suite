@@ -47,7 +47,7 @@ whenToUse: >
 | 仓库 | `D:\deepseek harness\deepharness\xrd-refine-suite` |
 | Python 包 | `xrdrefine` 0.2.2（editable 安装） |
 | FullProf | `C:\FullProf_Suite\fp2k.exe`（7.30） |
-| Jade | 旧版已卸载，待重装；重装后用环境变量 `JADE_EXE` 指定 `jade6.exe` 路径 |
+| Jade | `C:\Program Files (x86)\MDI Jade 6\jade6.exe`（6.5，无 COM；可用 `JADE_EXE` 覆盖） |
 | Origin | `C:\Program Files\OriginLab\Origin2024\Origin64.exe`（COM 可用，`originpro` 已装） |
 | 合法模板 | `C:\FullProf_Suite\Examples\LaB6rx.pcr`（厂商自带，实测 Rwp≈21.4%） |
 
