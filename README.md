@@ -116,18 +116,31 @@ the number of reflections.  `fraction_check` verifies that the fractions sum
 to 100 %, and `rwp_gain` quantifies whether the second phase actually earns
 its place.
 
-Worked example on the two-phase BiFeO3 project (R3c + Pbnm):
+Worked example on the two-phase BiFeO3 project (R3c + Pbnm), with the minor
+phase's cell **fixed to the literature value** (ICSD 162895) instead of being
+allowed to drift:
 
 | phase | fraction | a (Å) | c (Å) | Bragg R | reflections |
 |---|---:|---:|---:|---:|---:|
-| R3c | 83.9 % | 5.65192 | 13.82595 | 29.8 | 30 |
-| Pbnm | 16.1 % | 5.43298 | 7.84723 | 95.3 | 91 |
+| R3c | 83.2 % | 5.65585 | 13.80735 | 31.3 | 30 |
+| Pbnm | 16.9 % | 5.61328 (fixed) | 7.97114 (fixed) | 66.2 | 91 |
 
-Rwp = 28.5 %, GoF = 3.96, raw file unchanged.  The poor Bragg R of Pbnm is
-reported rather than hidden: a 16 % fraction with R_Bragg ≈ 95 % is *not*
-a well-constrained second phase.  A professional would fix the Pbnm cell to
-literature values (or refine it against a better background) before quoting
-that number.
+Rwp = 28.7 %, GoF = 3.96, raw file unchanged.  Single-phase R3c gives
+Rwp = 30.6 %, so the second phase improves the fit by 6.2 % — statistically
+supported, but with R_Bragg = 66 % it is **not structurally well determined**.
+The defensible sentence is therefore "a minor Pbnm component is present and
+improves the fit", *not* "the Pbnm fraction is 16.9 %".  Letting the Pbnm cell
+float freely produced a 16 % fraction with R_Bragg ≈ 95 %, which is worse in
+every sense: the code reports both, and `rwp_gain`/`fraction_check` keep the
+decision explicit.
+
+Professional recipe (implemented in `xrdrefine.multiphase`):
+
+1. `sanitise_multi_phase` — one scale/cell code per phase, neutral Pref1;
+2. `constrain_phase_cell` — fix the minor phase to its published cell;
+3. refine scale + major-phase cell first, then atoms;
+4. quote a fraction only when its Bragg R is acceptable, otherwise quote an
+   upper limit.
 
 ---
 

@@ -68,3 +68,22 @@ def test_sanitise_assigns_unique_codes(tmp_path):
     assert " 21.00" in text
     # Preferred orientation is neutralised.
     assert "1.00000" in text
+
+
+@pytest.mark.skipif(not BFO_PCR.is_file(), reason="two-phase BFO control file not present")
+def test_constrain_phase_cell_uses_literature_values():
+    from xrdrefine.multiphase import (
+        cell_line_indices,
+        constrain_phase_cell,
+        profile_block_indices,
+    )
+
+    doc = PcrDocument.load(BFO_PCR)
+    sanitise_multi_phase(doc, ncy=20)
+    constrain_phase_cell(doc, 1, (5.61328, 5.64697, 7.97114, 90.0, 90.0, 90.0))
+    blocks = profile_block_indices(doc)
+    values_line, codes_line = cell_line_indices(doc, blocks[1])
+    tokens = doc.token_values(doc.lines[values_line])
+    assert float(tokens[0]) == pytest.approx(5.61328)
+    assert float(tokens[2]) == pytest.approx(7.97114)
+    assert doc.token_values(doc.lines[codes_line])[:6] == ["0.00"] * 6

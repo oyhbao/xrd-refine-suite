@@ -103,6 +103,33 @@ def sanitise_multi_phase(
     return doc
 
 
+def constrain_phase_cell(
+    doc: PcrDocument,
+    phase_index: int,
+    cell: tuple,
+    *,
+    refine: bool = False,
+) -> PcrDocument:
+    """Fix (or release) one phase's cell to a literature/reference value.
+
+    A minor phase with a freely refined cell can drift far from the published
+    structure and absorb background misfit, which inflates the apparent phase
+    fraction.  Fixing the cell to the literature value and refining only the
+    scale/atoms is the defensible default.
+    """
+    blocks = profile_block_indices(doc)
+    if phase_index >= len(blocks):
+        raise IndexError(f"phase {phase_index} does not exist")
+    values_line, codes_line = cell_line_indices(doc, blocks[phase_index])
+    a, b, c, alpha, beta, gamma = cell
+    doc.replace_tokens(values_line, [a, b, c, alpha, beta, gamma])
+    if refine:
+        return doc
+    for token_index in range(6):
+        doc.replace_token_text(codes_line, token_index, "0.00")
+    return doc
+
+
 def phase_summaries(
     result: RietveldResult,
     reflections_by_phase: Optional[Dict[str, List]] = None,
@@ -149,6 +176,7 @@ def rwp_gain(single_phase: Optional[float], multi_phase: Optional[float]) -> Dic
 __all__ = [
     "PhaseSummary",
     "cell_line_indices",
+    "constrain_phase_cell",
     "fraction_check",
     "phase_summaries",
     "pref_line_indices",

@@ -4,6 +4,28 @@ All notable changes are documented here.  The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.1] — 2026-12-07
+
+### Added — defensible minor-phase handling
+
+- `multiphase.constrain_phase_cell`: fix a minor phase to its published cell
+  instead of letting it drift and absorb background misfit.
+- Worked two-phase BiFeO3 result with Pbnm fixed to ICSD 162895:
+  Rwp 28.7 %, R3c 83.2 % (R_Bragg 31.3), Pbnm 16.9 % (R_Bragg 66.2);
+  single-phase Rwp 30.6 % gives a 6.2 % gain, so the second phase is
+  statistically supported but not structurally well determined.
+- Test for the constrained-cell edit.
+
+### Investigated
+
+- Jade cannot be driven headlessly on this workstation: 32-bit VB6, no COM
+  registration, and the 64-bit automation stack cannot see its menus.  Its
+  only programmatic route is the Task Macro / Auto-Processing system, whose
+  file format is not documented in the readable help.  A Jade-equivalent
+  background + K-alpha2 clean was tested and did **not** improve the Pbnm
+  constraint (Rwp 82.6 %); the limiting factor is model identifiability, not
+  data cleanliness.  This is recorded rather than papered over.
+
 ## [0.3.0] — 2026-12-07
 
 ### Added — multi-phase refinement
