@@ -93,6 +93,38 @@ def _cmd_refine(args: argparse.Namespace) -> int:
     return 0 if run.success else 2
 
 
+def _cmd_joint(args: argparse.Namespace) -> int:
+    from .pipeline import run_joint_workflow
+
+    result = run_joint_workflow(
+        args.raw,
+        args.workdir,
+        template_pcr=args.template,
+        fullprof_executable=args.fullprof,
+        write_jade=not args.no_jade,
+        launch_jade=args.open_jade,
+        origin_image=args.origin_image,
+        origin_project=args.origin_project,
+        run_origin=args.origin,
+    )
+    text = json.dumps(result.to_dict(), indent=2, ensure_ascii=False)
+    if args.out:
+        with open(args.out, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text + "\n")
+        print(f"wrote {args.out}")
+    else:
+        print(text)
+    return 0 if result.unchanged else 3
+
+
+def _cmd_update(args: argparse.Namespace) -> int:
+    from .update import run_update
+
+    result = run_update(check_only=not args.apply)
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="xrdrefine",
@@ -131,6 +163,25 @@ def build_parser() -> argparse.ArgumentParser:
     p_ver = sub.add_parser("verify", help="check a provenance manifest")
     p_ver.add_argument("manifest")
     p_ver.set_defaults(func=_cmd_verify)
+
+    p_joint = sub.add_parser(
+        "joint", help="run the vault -> Jade -> FullProf -> Origin workflow"
+    )
+    p_joint.add_argument("raw", help="untouched measurement file")
+    p_joint.add_argument("workdir", help="working directory for staged copies")
+    p_joint.add_argument("--template", required=True, help="existing known-good .pcr")
+    p_joint.add_argument("--fullprof", help="path to fp2k.exe")
+    p_joint.add_argument("--no-jade", action="store_true", help="skip the Jade input file")
+    p_joint.add_argument("--open-jade", action="store_true", help="launch Jade for the operator")
+    p_joint.add_argument("--origin", action="store_true", help="build the figure inside Origin")
+    p_joint.add_argument("--origin-image")
+    p_joint.add_argument("--origin-project")
+    p_joint.add_argument("-o", "--out")
+    p_joint.set_defaults(func=_cmd_joint)
+
+    p_up = sub.add_parser("update", help="check for a newer release")
+    p_up.add_argument("--apply", action="store_true", help="execute the update commands")
+    p_up.set_defaults(func=_cmd_update)
     return parser
 
 

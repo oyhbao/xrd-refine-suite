@@ -32,9 +32,12 @@ from ._version import __version__
 from .io import load_pattern, load_xy, read_prf
 from .lattice import Cell, d_spacing, refine_cell, two_theta_from_hkl
 from .pattern import CU_KA1, CU_KA2, Pattern
+from .pcref import PcrDocument
 from .peaks import PeakFit, find_peaks, fit_all_peaks, fit_peak, pseudo_voigt
+from .pipeline import JointResult, run_joint_workflow
 from .preprocess import polynomial_background, remove_background, snip_background, strip_ka2
 from .size_strain import caglioti_fit, scherrer_size, williamson_hall
+from .vault import DataVault, VaultViolation
 from .workflow import AnalysisReport, analyze_pattern
 
 __all__ = [
@@ -42,8 +45,12 @@ __all__ = [
     "CU_KA2",
     "AnalysisReport",
     "Cell",
+    "DataVault",
+    "JointResult",
     "Pattern",
+    "PcrDocument",
     "PeakFit",
+    "VaultViolation",
     "__version__",
     "analyze_pattern",
     "caglioti_fit",
@@ -58,6 +65,7 @@ __all__ = [
     "read_prf",
     "refine_cell",
     "remove_background",
+    "run_joint_workflow",
     "scherrer_size",
     "snip_background",
     "strip_ka2",

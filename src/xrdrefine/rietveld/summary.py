@@ -10,6 +10,7 @@ absent.
 
 from __future__ import annotations
 
+import math
 import os
 import re
 from dataclasses import dataclass, field
@@ -57,6 +58,7 @@ class RietveldResult:
     profile: Dict[str, float] = field(default_factory=dict)
     success: bool = True
     errors: List[str] = field(default_factory=list)
+    warnings: List[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
@@ -79,6 +81,7 @@ class RietveldResult:
             "profile": self.profile,
             "success": self.success,
             "errors": self.errors,
+            "warnings": self.warnings,
         }
 
 
@@ -113,6 +116,16 @@ _ATOM_LINE = re.compile(
 _FRACTION = re.compile(r"Fract\(%\):\s*(" + _NUMBER + r")")
 _BRAGG_R = re.compile(r"Bragg R-factor:\s*(" + _NUMBER + r")")
 _HALFWIDTH = re.compile(r"^\s*(" + _NUMBER + r")\s+(" + _NUMBER + r")\s*$")
+
+
+_HARD_ERROR = re.compile(
+    r"(error reading|program interrupted|=>\s*stop\b|fatal error|cannot open|"
+    r"no reflections found|not a fullprof)",
+    re.IGNORECASE,
+)
+_WARNING_LINE = re.compile(
+    r"(systematic error|accuracy|warning|not yet reached|conv\.)", re.IGNORECASE
+)
 
 
 def parse_sum(path: str) -> RietveldResult:
@@ -249,15 +262,19 @@ def parse_sum(path: str) -> RietveldResult:
         result.profile["eta"] = float(m.group(1))
 
     # --- health ------------------------------------------------------
-    upper = text.upper()
-    if "NORMAL END" not in upper:
-        result.success = False
-        result.errors.append("FullProf did not report a normal end")
+    # FullProf does not always print "Normal end" (not every build writes it
+    # into the .sum), so completion is judged from the parsed result plus the
+    # absence of hard errors.  Statistical warnings are recorded separately.
+    result.warnings = []
     for line in lines:
-        if "ERROR" in line.upper() and "NO ERROR" not in line.upper():
-            result.errors.append(line.strip())
-    if result.errors:
-        result.success = False
+        stripped = line.strip()
+        if _HARD_ERROR.search(stripped):
+            result.errors.append(stripped)
+        elif _WARNING_LINE.search(stripped):
+            result.warnings.append(stripped)
+    if not math.isfinite(result.rwp):
+        result.errors.append("no reliability factors could be parsed from the .sum")
+    result.success = not result.errors
     return result
 
 

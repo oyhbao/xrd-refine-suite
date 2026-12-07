@@ -36,3 +36,5 @@ local_data/
 Thumbs.db
 .vscode/
 .idea/
+
+push-to-github.ps1

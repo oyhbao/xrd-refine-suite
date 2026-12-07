@@ -1,39 +1,126 @@
-# xrdrefine — 可还原的 XRD 精修工具包
+# xrdrefine
 
-**打通 MDI Jade、FullProf 与 Origin 的科研级精修工作流。**
+**FullProf + Jade + Origin 三软件联合的可还原"指挥层"。**
 
-实验室 XRD 精修通常散落在三个互不相通的界面里：Jade 扣背景/寻峰/物相检索，
-FullProf 做 Rietveld，Origin 画图。数字是真的，但"这个数怎么来的"往往只
-存在于操作者的记忆里，投稿时很难自证。
+实验室 XRD 精修本质上是三个软件之间的接力：**Jade** 找相，**FullProf** 做
+Rietveld，**Origin** 出图。物理计算本来就在软件里——缺的是一条受控、可审计的
+交接路径。
 
-`xrdrefine` 把这条路径显式化：
+`xrdrefine` 只做这条路径，并遵守三条硬规则：
 
-* 每一步都是有名字、有参数的函数；
-* 每个输出都带不确定度；
-* 每次运行都能生成 SHA-256 可还原清单与复现脚本；
-* 图形按期刊惯例输出（实测/计算/差值 + 布拉格位置刻度）。
+1. **原始数据绝不被修改。** 每个文件登记 SHA-256、只读副本进场、结束时重新
+   哈希。任何会改动原始文件的流程直接抛错，而不是"悄悄成功"。
+2. **精修由软件完成，不由本包代劳。** Rietveld 由 FullProf 执行；本包只负责
+   准备控制文件、调用 `fp2k.exe`、解析 `.sum`。Python 里的拟合模块是独立
+   **交叉核对**，明确标注，不冒充精修引擎。
+3. **每次运行可还原，插件可持续更新。** 联合清单记录输入、参数、引擎版本与
+   输出哈希；版本检查与更新路径让插件能一直跟进。
 
 ---
 
-## 功能一览
+## 联合流程
 
-| 能力 | 模块 | 状态 |
-|---|---|---|
-| 读取 Bruker/Rigaku/PANalytical/FullProf/文本数据 | `xrdrefine.io` | 稳定（文本、`.xrdml`、`.ras`、FullProf `.dat`/`.prf`） |
-| SNIP / 多项式扣背景、Kα2 剥离、平滑 | `xrdrefine.preprocess` | 稳定 |
-| 噪声自适应寻峰 | `xrdrefine.peaks` | 稳定 |
-| 赝 Voigt 拟合（带标准误） | `xrdrefine.peaks` | 稳定 |
-| Scherrer / Williamson-Hall / Caglioti | `xrdrefine.size_strain` | 稳定 |
-| 由指标化峰精修晶胞 | `xrdrefine.lattice` | 稳定 |
-| FullProf 控制文件、执行、`.sum` 解析 | `xrdrefine.rietveld` | 运行器与解析器稳定；生成器已用真实 `fp2k` 验证可跑 |
-| 正向模拟（结构 → 谱） | `xrdrefine.simulate` | 稳定（用于自检） |
-| 出版级绘图 | `xrdrefine.plotting` | 稳定 |
-| Origin 导出 + LabTalk 脚本 | `xrdrefine.export` | 稳定 |
-| 可还原清单 + 复现脚本 | `xrdrefine.provenance` | 稳定 |
+```
+原始谱（只读，登记 SHA-256）
+        │  vault.register + vault.stage  →  只读副本
+        ▼
+[1] Jade        生成 Jade 可直接打开的两列文件；操作者做
+                扣背景 / 寻峰 / Search-Match；导出峰表
+        │  engines.jade
+        ▼
+[2] FullProf    载入已有可用 .pcr，按需在副本上做列位精确修改，
+                运行 fp2k.exe，解析 .sum/.prf
+        │  engines.fullprof
+        ▼
+[3] Origin      通过 COM 在 Origin 里生成 实测/计算/差值 图，
+                或导出可导入的 ASCII + LabTalk 脚本
+        │  engines.origin
+        ▼
+vault.verify  →  原始文件字节不变；写出 joint_manifest.json
+```
 
-Bruker `.raw` / `.brml` **不做**原生解析：容器格式专有，没有参考文件就无法
-验证，宁可明确报错并提示导出文本或 `.xrdml`，也不提供一个"可能读错"的
-解析器。
+一次调用跑完整条链：
+
+```python
+from xrdrefine import run_joint_workflow
+
+result = run_joint_workflow(
+    r"D:\xrd\BFO-H1\BFO_H1.dat.dat",
+    r"D:\work\BFO-H1",
+    template_pcr=r"D:\xrd\BFO-H1\BFO_H1.pcr",
+    origin_image=r"D:\work\BFO-H1\rietveld.png",
+    run_origin=True,
+)
+print(result.unchanged)                 # True = 原始文件未被改动
+print(result.fullprof["result"]["rwp"]) # 来自 FullProf 自己的 .sum
+```
+
+命令行：
+
+```bash
+xrdrefine joint BFO_H1.dat.dat work/ --template BFO_H1.pcr --origin --origin-image work/fig.png
+xrdrefine update
+```
+
+---
+
+## 三个引擎的真实分工
+
+| 软件 | 接口 | 本包做什么 | 本包**不**做什么 |
+|---|---|---|---|
+| **FullProf** | `fp2k.exe` 控制台 | 准备 `.pcr`/`.dat`、列位修改、运行、解析 `.sum`/`.prf` | 重算 Rwp、晶胞或结构因子 |
+| **Jade** | 仅 GUI（本机未注册任何 COM） | 生成 Jade 可读输入、为操作者启动、读取导出峰表、内置操作步骤 | 假装驱动 GUI，或复刻其专有算法 |
+| **Origin** | COM（`originpro`） | 建工作表、画实测/计算/差值图、保存图与工程 | 没装 Origin 时伪造图 |
+
+本机实测：Jade 6.5 **没有**注册 `Jade.*` ProgID 或 TypeLib，因此"文件桥 +
+明确步骤"才是诚实的集成方式；Origin 2024 有 COM，装了 `originpro` 就能自动化。
+
+---
+
+## 数据保全契约
+
+```python
+from xrdrefine.vault import DataVault
+
+vault = DataVault("work")
+record = vault.register("BFO_H1.dat.dat")
+staged = vault.stage(record)          # 只读副本，哈希已校验
+# ……所有计算都在 staged 上……
+vault.assert_untouched()              # 原始文件变了就抛错
+```
+
+`vault.guard(path)` 会拒绝返回指向已登记原始文件的路径，误写会立刻失败。
+联合清单里带前后哈希与 `unchanged` 标志。
+
+---
+
+## 科学自检
+
+* 52 项自动化测试（`python -m pytest tests -q`）。
+* 每个空间群做**群闭包**与 Wyckoff 多重度校验。
+* 每个元素的 X 射线散射因子校验 `f0(0)=Z`。
+* 用 FullProf 自带的 **LaB6 实验室 X 射线算例**跑联合流程：软件给出
+  Rwp ≈ 21.4%，事后哈希证明源文件字节不变。
+* 线宽交叉核对用合成真值验证；适用边界写在 `reports/selfcheck.md`，不藏。
+
+---
+
+## 持续更新
+
+```bash
+xrdrefine update            # 对比已安装版本与最新 tag
+xrdrefine update --apply    # 执行文档化的更新命令
+```
+
+```python
+from xrdrefine.update import check, plan_update
+print(check().to_dict())
+print(plan_update())
+```
+
+插件就是普通 Python 包：在检出目录 `pip install -e .`，或
+`pip install --upgrade git+https://github.com/oyhbao/xrd-refine-suite.git`。
+语义化版本 + CHANGELOG + 每次推送跑 CI，升级可预期。
 
 ---
 
@@ -45,103 +132,19 @@ cd xrd-refine-suite
 python -m pip install -e ".[dev]"
 ```
 
-FullProf 为可选项；运行器会自动查找 `fp2k.exe`，也可用 `FULLPROF_EXE`
-或参数显式指定。
-
----
-
-## 快速开始
-
-```python
-from xrdrefine import load_pattern, analyze_pattern
-
-pattern = load_pattern("BFO_H1.dat.dat")
-report = analyze_pattern(
-    pattern,
-    background="snip",
-    instrument_u=0.008, instrument_v=-0.004, instrument_w=0.006,
-)
-print(report.williamson_hall["size_A"], report.williamson_hall["strain"])
-```
-
-```bash
-xrdrefine info    BFO_H1.dat.dat
-xrdrefine analyze BFO_H1.dat.dat -o report.json
-xrdrefine plot    BFO_H1.prf -o figure.png
-xrdrefine refine  BFO_H1.pcr --workdir .
-```
-
----
-
-## 工作流映射
-
-| 手工步骤 | 界面 | 可复现替代 |
-|---|---|---|
-| 扣背景 | Jade `Fit Background` | `preprocess.snip_background` / `polynomial_background` |
-| 寻峰 | Jade `Find Peaks` | `peaks.find_peaks`（噪声自适应） |
-| 峰形拟合 | Jade `Fit Peak Profile` | `peaks.fit_peak`（带 e.s.d.） |
-| 尺寸/应变 | Jade `Size & Strain Plot` | `size_strain.williamson_hall` |
-| Rietveld | FullProf 界面 | `rietveld.FullProfRunner` + `.sum` 解析 |
-| 出图 | Origin | `plotting.plot_rietveld` 或 `export.write_rietveld_for_origin` |
-
-Jade 的 Plus 模块（WPF 精修、晶胞精修、Easy Quant）受授权限制；
-`xrdrefine` 直接替代这些计算本身，而不是去驱动 GUI。
-
----
-
-## 自检结果
-
-`python benchmarks/run_selfcheck.py` 会生成
-[`reports/selfcheck.md`](reports/selfcheck.md)。代表性结果：
-
-| 层级 | 真实 D | 回收 D | 误差 | 真实应变 | 回收 | 误差 |
-|---|---:|---:|---:|---:|---:|---:|
-| 峰级 | 300 Å | 300.0 Å | 0.0 % | 0.0010 | 0.001000 | 0.0 % |
-| 整谱 | 300 Å | 300.4 Å | +0.1 % | 0.0010 | 0.001000 | 0.0 % |
-| 整谱 | 600 Å | 575.9 Å | −4.0 % | 0.0006 | 0.000513 | −14.5 % |
-
-失效区间在报告中明确写出：超大晶粒与强重叠峰必须交给 Rietveld，而不是
-线宽分析。
-
-`tests/` 含 41 项单元/集成测试，包括每个空间群的**算符闭包检验**与每个
-元素的 `f0(0)=Z` 校验。
-
----
-
-## 可还原契约
-
-```python
-from xrdrefine.provenance import Manifest
-
-m = Manifest(kind="bfo_williamson_hall", parameters={"background": "snip", "iterations": 60})
-m.add_input("BFO_H1.dat.dat")
-m.write("manifest.json")
-m.reproduce_script(".")
-```
-
-清单记录输入哈希、包/numpy/scipy 版本、FullProf 可执行文件哈希与全部参数；
-`xrdrefine verify manifest.json` 可逐项复核。
-
----
+FullProf 是外部软件：设 `FULLPROF_EXE`，或让它自动找
+`C:\FullProf_Suite\fp2k.exe`。Origin 自动化需要 `pip install originpro` 且有授权。
 
 ## Agent 技能
 
-`skill/xrd-refinement/SKILL.md` 是一个 DeepSeek Harness 技能：只要出现
-「精修 / Rietveld / FullProf / Jade / 晶胞 / 晶粒尺寸 / Rwp」这类任务，
-agent 会自动按本仓库的流程执行。安装：
+`skill/xrd-refinement/SKILL.md` 让 DeepSeek Harness 在遇到精修任务时自动按本流程
+执行。安装：
 
 ```bash
 cp -r skill/xrd-refinement ~/.dsh/skills/
 ```
 
-技能里写死了几条硬规则：先加载工具链、报数必带不确定度、严格遵守线宽
-分析的适用区间、进论文的每个结果都要有可还原清单。
-
----
-
 ## 引用与许可
 
-若本工具对发表有帮助，请通过 [`CITATION.cff`](CITATION.cff) 引用。
-FullProf 本身需单独引用（Rodríguez-Carvajal, *Physica B* **192**, 55, 1993）。
-
-MIT 许可，见 [LICENSE](LICENSE)。
+引用见 [`CITATION.cff`](CITATION.cff)；FullProf 需单独引用
+（Rodríguez-Carvajal, *Physica B* **192**, 55, 1993）。MIT 许可。

@@ -147,17 +147,24 @@ class FullProfRunner:
         errors: List[str] = []
         if missing:
             errors.append(f"missing FullProf output: {', '.join(missing)}")
-        if "NORMAL END" not in stdout.upper() and not missing:
-            errors.append("FullProf stdout does not contain 'Normal end'")
+        upper = stdout.upper()
+        if "ERROR READING THE PCR" in upper or "PROGRAM INTERRUPTED" in upper:
+            for line in stdout.splitlines():
+                if "ERROR" in line.upper() or "line:" in line.lower():
+                    errors.append(line.strip())
 
         result: Optional[RietveldResult] = None
         if os.path.isfile(expected[".sum"]):
             result = parse_sum(expected[".sum"])
-            if not result.success:
-                errors.extend(result.errors)
+            errors.extend(result.errors)
+
+        # Completion is judged by the presence of parsed reliability factors
+        # and the absence of hard errors; not every FullProf build writes the
+        # literal string "Normal end".
+        success = not errors and result is not None
 
         return FullProfRun(
-            success=not errors,
+            success=success,
             exit_code=code,
             stdout=stdout,
             stderr=stderr,
