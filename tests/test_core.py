@@ -131,10 +131,12 @@ def test_strip_ka2_recovers_pure_ka1_profile():
 # ----------------------------------------------------------------------
 def test_pseudo_voigt_area_matches_numerical_integral():
     # Integrate far enough that the Lorentzian tails are negligible.
+    from scipy.integrate import trapezoid
+
     x = np.linspace(-200, 200, 400001)
     for eta in (0.0, 0.5, 1.0):
         y = pseudo_voigt(x, 0.0, 0.8, eta, 2.0)
-        numeric = np.trapezoid(y, x)
+        numeric = trapezoid(y, x)
         analytic = voigt_area(0.8, eta, 2.0)
         assert numeric == pytest.approx(analytic, rel=2e-3)
 
