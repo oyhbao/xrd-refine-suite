@@ -4,6 +4,14 @@ All notable changes are documented here.  The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.4] — 2026-12-07
+
+### Changed
+
+- Added the `paper-bfo` theme (green R3C / purple Pbnm) matching the group's
+  BFO manuscript figures.
+- Origin figure labels are now Obs / Calc / Diff and Bragg-<phase>, with
+  `Intensity (a.u.)` and `2Theta (degree)` axis titles.
 ## [0.3.3] — 2026-12-07
 
 ### Changed
@@ -157,6 +165,7 @@ Refinement is no longer re-implemented in Python.  The package is a
 - Bruker `.raw`/`.brml` are not parsed natively (deliberate).
 - Line-broadening cross-checks are unreliable above ~1 纰宮 or for heavily
   overlapping peaks; use Rietveld there.
+
 
 
 

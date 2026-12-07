@@ -112,10 +112,10 @@ def plot_rietveld(
 
     op.set_show(visible)
     wks = op.new_sheet("w", "Rietveld")
-    wks.from_list(0, x.tolist(), "2theta", "degree")
-    wks.from_list(1, yo.tolist(), "Intensity", "counts")
-    wks.from_list(2, yc.tolist(), "calculated", "counts")
-    wks.from_list(3, diff_plot.tolist(), "Yobs-Ycalc", "counts")
+    wks.from_list(0, x.tolist(), "2Theta", "degree")
+    wks.from_list(1, yo.tolist(), "Obs", "counts")
+    wks.from_list(2, yc.tolist(), "Calc", "counts")
+    wks.from_list(3, diff_plot.tolist(), "Diff", "counts")
     wks.activate()
 
     op.lt_exec("plotxy iy:=(1,2) plot:=201;")  # 201: scatter for the observed
@@ -137,9 +137,9 @@ def plot_rietveld(
             for pos in positions:
                 bx.extend([float(pos), float(pos), float("nan")])
                 by.extend([tick_base, tick_top, float("nan")])
-            sheet = op.new_sheet("w", f"Bragg{index + 1}")
+            sheet = op.new_sheet("w", f"Bragg-{label}")
             sheet.from_list(0, bx, f"{label} 2theta", "degree")
-            sheet.from_list(1, by, "tick", "counts")
+            sheet.from_list(1, by, f"Bragg-{label}", "counts")
             bragg_plots.append(layer.add_plot(sheet, 1, 0))
 
     op.wait()
@@ -167,7 +167,7 @@ def plot_rietveld(
     try:
         graph.activate()
         op.lt_exec('layer.x.label$="2\\g(q) (degree)";')
-        op.lt_exec('layer.y.label$="Intensity (counts)";')
+        op.lt_exec('layer.y.label$="Intensity (a.u.)";')
     except Exception:  # pragma: no cover
         pass
 

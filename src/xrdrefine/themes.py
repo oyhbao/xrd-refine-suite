@@ -63,7 +63,19 @@ ACCESSIBLE = Theme(
     bragg_colors=["#E69F00", "#009E73", "#CC79A7", "#56B4E9"],
 )
 
-THEMES: Dict[str, Theme] = {PAPER.name: PAPER, ACCESSIBLE.name: ACCESSIBLE}
+#: Style used in the group's BFO manuscript: green R3C, purple Pbnm.
+BFO = Theme(
+    name="paper-bfo",
+    observed_color="#000000",
+    calculated_color="#E00000",
+    difference_color="#1F4EBA",
+    bragg_colors=["#2E9E44", "#7B2D8E"],
+    observed_symbol=2,
+    observed_symbol_size=3,
+    observed_open=True,
+)
+
+THEMES: Dict[str, Theme] = {PAPER.name: PAPER, ACCESSIBLE.name: ACCESSIBLE, BFO.name: BFO}
 
 
 def get(name: Optional[str] = None) -> Theme:
@@ -74,4 +86,4 @@ def get(name: Optional[str] = None) -> Theme:
     return THEMES[name]
 
 
-__all__ = ["ACCESSIBLE", "PAPER", "THEMES", "Theme", "get"]
+__all__ = ["ACCESSIBLE", "BFO", "PAPER", "THEMES", "Theme", "get"]
