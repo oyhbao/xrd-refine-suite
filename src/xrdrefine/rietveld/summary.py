@@ -186,10 +186,12 @@ def parse_sum(path: str) -> RietveldResult:
             break
     if cell_idx is not None:
         values: List[float] = []
+        esds: List[float] = []
         for line in lines[cell_idx + 1 : cell_idx + 14]:
             m = _CELL_LINE.match(line)
             if m:
                 values.append(float(m.group(1)))
+                esds.append(float(m.group(2)))
             if len(values) == 6:
                 break
         if len(values) == 6:
@@ -201,6 +203,12 @@ def parse_sum(path: str) -> RietveldResult:
                 "alpha": values[3],
                 "beta": values[4],
                 "gamma": values[5],
+                "a_esd": esds[0],
+                "b_esd": esds[1],
+                "c_esd": esds[2],
+                "alpha_esd": esds[3],
+                "beta_esd": esds[4],
+                "gamma_esd": esds[5],
             }
 
     # --- atomic parameters ------------------------------------------

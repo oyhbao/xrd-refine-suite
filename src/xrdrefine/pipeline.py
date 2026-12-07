@@ -1,29 +1,37 @@
-"""The joint FullProf + Jade + Origin workflow.
+"""The complete laboratory process: FullProf + Jade + Origin.
 
-This is the module that encodes the actual laboratory pipeline:
+This module encodes the workflow the group actually uses, in order:
 
 1. **Vault** the raw measurement (read-only, SHA-256, staged copy).
-2. **Jade** receives a file it can open, and its exported peak table can be
-   ingested afterwards.  Jade's GUI step is documented, not simulated.
+2. **Jade** receives a file it can open; its exported peak table and a
+   cleaned two-column pattern can be imported.  Jade is the *fallback* when
+   FullProf cannot reach a publication-grade fit.
 3. **FullProf** refines the staged copy from an existing control file; the
    software performs every crystallographic calculation.
-4. **Origin** builds the figure from the parsed profile (COM when available).
-5. **Vault verification** re-hashes the original and writes the proof.
-
-Nothing in this module writes to the raw file, and nothing re-implements the
-refinement physics.
+4. **Project bundle**: the ``.pcr``, ``.cif``, ``.sum`` and ``.hkl`` are
+   collected into a portable folder, exactly the four files a collaborator
+   needs.
+5. **Multicolumn export**: ``2theta``, ``Yobs``, ``Ycalc``, ``Yobs-Ycalc``,
+   background and the Bragg positions, i.e. the table WinPLOTR produces.
+6. **Results**: ``results.json`` / ``results.csv`` with R factors, cell
+   (with e.s.d.), atoms, phase fractions and Bragg R.
+7. **Origin**: the graph is built inside Origin (COM) and saved as an
+   ``.opju`` project, or exported as ASCII plus a LabTalk script.
+8. **Vault verification** writes proof that the raw file never changed.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import shutil
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
-from . import engines
+from . import jade_fallback as jade_fb
+from . import project as project_mod
 from .engines import fullprof as fp_engine
 from .engines import jade as jade_engine
 from .engines import origin as origin_engine
@@ -34,13 +42,17 @@ from .vault import DataVault
 
 @dataclass
 class JointResult:
-    """Result of one joint workflow run."""
+    """Everything one joint run produced."""
 
     workdir: str
     staged_raw: str
     jade_input: str
     jade_procedure: List[Dict[str, str]] = field(default_factory=list)
+    jade_fallback: Optional[Dict[str, object]] = None
     fullprof: Optional[Dict[str, object]] = None
+    project: Optional[Dict[str, object]] = None
+    results: Optional[Dict[str, object]] = None
+    multicolumns: Optional[str] = None
     origin: Optional[Dict[str, object]] = None
     vault: Dict[str, object] = field(default_factory=dict)
     unchanged: bool = False
@@ -52,7 +64,11 @@ class JointResult:
             "staged_raw": self.staged_raw,
             "jade_input": self.jade_input,
             "jade_procedure": self.jade_procedure,
+            "jade_fallback": self.jade_fallback,
             "fullprof": self.fullprof,
+            "project": self.project,
+            "results": self.results,
+            "multicolumns": self.multicolumns,
             "origin": self.origin,
             "vault": self.vault,
             "unchanged": self.unchanged,
@@ -74,32 +90,15 @@ def run_joint_workflow(
     origin_image: Optional[str] = None,
     origin_project: Optional[str] = None,
     run_origin: bool = False,
+    rwp_gate: float = 15.0,
     pattern: Optional[Pattern] = None,
 ) -> JointResult:
-    """Execute the vault -> Jade -> FullProf -> Origin pipeline.
-
-    Parameters
-    ----------
-    raw_path:
-        The untouched measurement.  It is registered and staged; it is never
-        opened for writing.
-    template_pcr:
-        An existing, known-good FullProf control file for this measurement.
-        The engine stages it, optionally edits the copy, and runs ``fp2k``.
-    edit_control:
-        Optional ``(PcrDocument) -> None`` used to perturb or release
-        parameters on the staged copy.
-    run_origin:
-        When true and an image path is given, the figure is produced inside
-        Origin through COM; otherwise the data are exported for Origin.
-    """
+    """Execute the vault -> Jade -> FullProf -> project -> Origin pipeline."""
     workdir_path = Path(workdir).resolve()
     workdir_path.mkdir(parents=True, exist_ok=True)
 
     vault = DataVault(workdir_path)
     record = vault.register(raw_path)
-    # Stage under a distinct name so it can never collide with the FullProf
-    # data file that the engine creates for the control-file stem.
     staged = vault.stage(record, name=f"source_{record.original.name}")
 
     if pattern is None:
@@ -111,7 +110,7 @@ def run_joint_workflow(
         jade_input="",
     )
 
-    # -- Jade ---------------------------------------------------------
+    # -- Jade input (always prepared; executing it is the operator's step) --
     if write_jade:
         jade_path = jade_engine.write_input(pattern, workdir_path / "jade_input.txt")
         result.jade_input = str(jade_path)
@@ -119,20 +118,17 @@ def run_joint_workflow(
         if launch_jade:
             jade_engine.launch(jade_path, exe=jade_exe)
 
-    # -- FullProf -----------------------------------------------------
+    # -- FullProf ---------------------------------------------------------
     if template_pcr is not None:
         stem = Path(template_pcr).stem
         dat_source = workdir_path / f"{stem}_input.dat"
         if not dat_source.exists():
             if staged.suffix.lower() == ".dat":
-                # The measurement already is a FullProf data file: copy the
-                # bytes verbatim so the refinement input is identical to the
-                # original, not a re-serialised approximation.
-                import shutil
-
+                # Byte-identical copy: the refinement input *is* the original.
                 shutil.copy2(staged, dat_source)
             else:
                 fp_engine.pattern_to_dat(pattern, workdir_path, stem=f"{stem}_input")
+
         template_run = fp_engine.run_template(
             template_pcr,
             dat_source,
@@ -143,7 +139,7 @@ def run_joint_workflow(
             name=stem,
         )
         run = template_run.run
-        summary = {
+        result.fullprof = {
             "template": str(template_run.template),
             "pcr": str(template_run.staged_pcr),
             "dat": str(template_run.staged_dat),
@@ -153,54 +149,79 @@ def run_joint_workflow(
             "errors": run.errors,
             "result": run.result.to_dict() if run.result else None,
         }
-        result.fullprof = summary
 
-    # -- Origin -------------------------------------------------------
-    if origin_image and result.fullprof and result.fullprof.get("result"):
-        from .io.fullprof import read_prf
+        if run.result is not None and (workdir_path / f"{stem}.prf").is_file():
+            prf, reflections = project_mod.load_project(workdir_path, stem)
 
-        prf_path = Path(str(result.fullprof["pcr"])).with_suffix(".prf")
-        if prf_path.is_file():
-            prf = read_prf(str(prf_path))
-            rwp = result.fullprof["result"].get("rwp")
-            if run_origin and origin_engine.available():
-                figure = origin_engine.plot_rietveld(
-                    prf.two_theta,
-                    prf.y_obs,
-                    prf.y_calc,
-                    difference=prf.y_diff,
-                    out_image=origin_image,
-                    out_project=origin_project,
-                    visible=False,
-                )
-                result.origin = {
-                    "automated": figure.automated,
-                    "image": figure.image,
-                    "project": figure.project,
-                    "note": figure.note,
-                }
-            else:
-                fallback = origin_engine.export_fallback(
-                    prf.two_theta,
-                    prf.y_obs,
-                    prf.y_calc,
-                    difference=prf.y_diff,
-                    out_ascii=str(Path(origin_image).with_suffix(".txt")),
-                )
-                result.origin = {
-                    "automated": False,
-                    "files": fallback,
-                    "note": "exported for Origin; not an automated figure",
-                    "rwp": rwp,
-                }
+            # Project bundle: .pcr .cif .sum .hkl (+ .dat .prf .out)
+            result.project = project_mod.collect_artifacts(
+                workdir_path, stem, workdir_path / "project"
+            )
 
-    # -- Vault verification -------------------------------------------
+            # WinPLOTR-style multicolumn table with Bragg positions
+            multicolumns = project_mod.write_multicolumns(
+                workdir_path / "multicolumns.txt", prf, reflections
+            )
+            result.multicolumns = str(multicolumns)
+
+            # Results table
+            payload = project_mod.results_dict(run.result, reflections)
+            result.results = payload
+            (workdir_path / "results.json").write_text(
+                json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8"
+            )
+            project_mod.write_results_csv(workdir_path / "results.csv", payload)
+
+            # Jade fallback decision (FullProf first; Jade only if needed)
+            decision = jade_fb.assess(run.result, rwp_threshold=rwp_gate)
+            fallback = decision.to_dict()
+            if decision.needed:
+                fallback.update(jade_fb.prepare(pattern, workdir_path))
+            result.jade_fallback = fallback
+
+            # Origin figure + project
+            if origin_image:
+                if run_origin and origin_engine.available():
+                    figure = origin_engine.plot_rietveld(
+                        prf.two_theta,
+                        prf.y_obs,
+                        prf.y_calc,
+                        difference=prf.y_diff,
+                        bragg_positions=[r.two_theta for r in reflections],
+                        rwp=run.result.rwp,
+                        out_image=origin_image,
+                        out_project=origin_project,
+                        visible=False,
+                    )
+                    result.origin = {
+                        "automated": figure.automated,
+                        "image": figure.image,
+                        "project": figure.project,
+                        "note": figure.note,
+                    }
+                else:
+                    fallback_files = origin_engine.export_fallback(
+                        prf.two_theta,
+                        prf.y_obs,
+                        prf.y_calc,
+                        difference=prf.y_diff,
+                        out_ascii=str(Path(origin_image).with_suffix(".txt")),
+                        out_script=str(Path(origin_image).with_suffix(".ogs")),
+                    )
+                    result.origin = {
+                        "automated": False,
+                        "files": fallback_files,
+                        "note": "exported for Origin; not an automated figure",
+                        "rwp": run.result.rwp,
+                    }
+
+    # -- Vault verification ----------------------------------------------
     report = vault.verify()
     result.unchanged = report.unchanged
     result.vault = vault.manifest()
 
     manifest_payload = {
-        "schema": "xrdrefine.joint/1",
+        "schema": "xrdrefine.joint/2",
         "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "raw": str(Path(raw_path).resolve()),
         "raw_sha256": record.sha256,

@@ -15,7 +15,7 @@ whenToUse: >
 
 # XRD 精修（FullProf + Jade + Origin 联合）
 
-本技能把实验室真实流程固化下来：**Jade 找相 → FullProf 精修 → Origin 出图**。
+本技能把实验室真实流程固化下来：**Jade 找相 → FullProf 精修 → WinPLOTR 导出 → Origin 出图**。
 `xrdrefine` 只做三件事：保全原始数据、准备/交接输入输出、把结果解析成可发表数字。
 **精修物理一律由 FullProf 完成，不用 Python 重算。**
 
@@ -23,17 +23,19 @@ whenToUse: >
 
 ## 0. 铁律
 
-1. **原始数据零改动**：先 `DataVault.register + stage`，所有计算只在只读副本上；
+1. **原始数据零改动**：先 `DataVault.register + stage`，所有计算只在副本上；
    结束必须 `verify` 通过。任何会写原始文件的路径都是错的。
 2. **精修必须用软件**：Rietveld 只认 FullProf 的 `.sum`；不许用 Python 拟合冒充
    Rietveld，不许手抄 Rwp。
 3. **Jade 不假装被驱动**：本机 Jade 无 COM 接口，只能"生成可读文件 + 明确步骤 +
-   回读导出峰表"。不许声称自动操作了 Jade GUI。
+   回读导出峰表/干净谱"。不许声称自动操作了 Jade GUI。
 4. **报数带不确定度**：晶胞给 e.s.d.，峰位/FWHM 给拟合标准误，Rwp 同时给
    Rp/Rexp/χ²。
 5. **区分适用区间**：线宽分析（Scherrer/W-H）只用于峰可分辨、D < ~1 μm；
    超出必须走 Rietveld。
-6. **可还原 + 可更新**：每次正式分析生成 `joint_manifest.json`；定期
+6. **完整过程**：必须同时交出「工程四件套 + 结果 + Origin 工程文件」，
+   缺一不算完成。
+7. **可还原 + 可更新**：每次正式分析生成 `joint_manifest.json`；定期
    `xrdrefine update` 检查新版本。
 
 ---
@@ -43,11 +45,11 @@ whenToUse: >
 | 组件 | 路径 / 版本 |
 |---|---|
 | 仓库 | `D:\deepseek harness\deepharness\xrd-refine-suite` |
-| Python 包 | `xrdrefine` 0.2.0（editable 安装） |
+| Python 包 | `xrdrefine` 0.2.1（editable 安装） |
 | FullProf | `C:\FullProf_Suite\fp2k.exe`（7.30） |
 | Jade | `D:\MDI Jade 6\jade6.exe`（6.5，无 COM，Plus 模块未授权） |
 | Origin | `C:\Program Files\OriginLab\Origin2024\Origin64.exe`（COM 可用，`originpro` 已装） |
-| 合法模板 | `C:\FullProf_Suite\Examples\LaB6rx.pcr`（厂商自带，已验证 Rwp≈21.4%） |
+| 合法模板 | `C:\FullProf_Suite\Examples\LaB6rx.pcr`（厂商自带，实测 Rwp≈21.4%） |
 
 换机器：`pip install -e "<repo>"`；设 `FULLPROF_EXE`。
 
@@ -61,11 +63,12 @@ whenToUse: >
 from xrdrefine import run_joint_workflow
 res = run_joint_workflow(
     raw_path, workdir,
-    template_pcr=existing_pcr,       # 你已在 FullProf 里建好的 .pcr
+    template_pcr=existing_pcr,          # 你已在 FullProf 里建好的 .pcr
     origin_image=workdir + "/rietveld.png",
-    run_origin=True,                 # Origin COM 出图；False 则导出 ASCII+LabTalk
+    origin_project=workdir + "/rietveld.opju",
+    run_origin=True,                    # Origin COM 出图并保存 .opju
 )
-print(res.unchanged, res.fullprof["result"]["rwp"])
+print(res.unchanged, res.results["Rwp"])
 ```
 
 CLI：
@@ -113,12 +116,17 @@ doc.set_cell(a=5.65, c=13.82)
 doc.write(workdir + "/edited.pcr")
 ```
 
-**④ Origin（出图）**
+**④ WinPLOTR 等价导出 + Origin**
 
 ```python
+from xrdrefine import project
+prf, reflections = project.load_project(workdir, stem)
+project.write_multicolumns(workdir + "/multicolumns.txt", prf, reflections)
+# Origin COM：
 from xrdrefine.engines import origin
-origin.plot_rietveld(x, yobs, ycalc, difference=ydiff, out_image="fig.png", visible=False)
-# 无 Origin 时：origin.export_fallback(...) -> ASCII + .ogs
+origin.plot_rietveld(prf.two_theta, prf.y_obs, prf.y_calc, difference=prf.y_diff,
+                     bragg_positions=[r.two_theta for r in reflections], rwp=run.result.rwp,
+                     out_image="rietveld.png", out_project="rietveld.opju")
 ```
 
 **⑤ 收尾**
@@ -126,6 +134,28 @@ origin.plot_rietveld(x, yobs, ycalc, difference=ydiff, out_image="fig.png", visi
 ```python
 v.assert_untouched()
 ```
+
+### 2.3 一次运行必须产出的东西（缺一不可）
+
+- `project/`：**PCR、CIF、SUM、HKL**（另附 DAT/PRF/OUT）与 `project_manifest.json`；
+- `multicolumns.txt`：2θ、Yobs、Ycalc、Yobs−Ycalc、背底 + **布拉格位置**（来自 `.hkl`）；
+- `results.json` / `results.csv`：Rwp/Rp/Rexp/χ²、**晶胞 ± e.s.d.**、原子参数、相含量、Bragg R；
+- `rietveld.opju` + `rietveld.png`：**Origin 工程文件**与图；
+- `jade_checklist.md`：仅在需要 Jade 补强时生成；
+- `joint_manifest.json`：哈希、参数与数据保全证明。
+
+少任何一项都不算"完整处理过程"。
+
+### 2.4 Jade 补强判定（FullProf 先行）
+
+先跑 FullProf。若 `Rwp` 超过闸门（默认 15%）、`GoF` 远离 1、或 FullProf 报硬错误：
+
+1. 流程写出 `jade_checklist.md` 与 `jade_input.txt`，并明确标注**当前结果未达发表标准**；
+2. 在 Jade 里：扣背景 → 寻峰 → 峰形拟合 → 看残差；
+3. `File → Save → Primary pattern as *.txt`（干净的 2θ/强度两列）；
+4. 把这份 txt 交回，重跑 FullProf。
+
+不得把未过闸门的结果包装成"已精修完成"。
 
 ---
 
@@ -150,7 +180,8 @@ v.assert_untouched()
 | Yobs 小 100 倍 | `.dat` 变宽/制表符 | 用 `write_dat` 固定列宽 |
 | Rwp 卡 30%+ | 低角非晶鼓包未建模 | 加大 SNIP 窗口；或单独拟合鼓包；或换背景模型 |
 | Jade 打不开文件 | BOM/CRLF | 只用 `jade.write_input`（无 BOM、LF） |
-| Origin COM 失败 | 未装 `originpro` 或无授权 | 用 `export_fallback`，并在报告里注明"非自动出图" |
+| Origin COM 失败 | 未装 `originpro` 或无授权/实例僵死 | 杀残留 Origin64 进程；或 `export_fallback` 并注明"非自动出图" |
+| Origin 图只有 0–10 空轴 | `add_plot` 未挂数据 | 用 `plotxy` 先画首条，再 `add_plot` 追加 |
 
 ---
 
@@ -169,10 +200,11 @@ xrdrefine update --apply    # 执行更新
 ## 6. 交付物
 
 1. 原始文件（未改）+ `joint_manifest.json`（含前后哈希）；
-2. 可重跑的命令/脚本；
-3. 结果表：Rwp/Rp/Rexp/χ²、晶胞 ± e.s.d.、尺寸/应变 ± e.s.d.；
-4. 实测/计算/差值图（Origin 或同等）；
-5. "这些数字怎么来的"说明。
+2. `project/` 四件套与 `project_manifest.json`；
+3. `results.json/csv`：Rwp/Rp/Rexp/χ²、晶胞 ± e.s.d.、尺寸/应变 ± e.s.d.；
+4. `multicolumns.txt`（可导入 Origin）；
+5. `rietveld.opju` + `rietveld.png`；
+6. "这些数字怎么来的"说明。
 
 ---
 

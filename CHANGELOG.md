@@ -1,12 +1,33 @@
-# Changelog
+﻿# Changelog
 
 All notable changes are documented here.  The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] — 2026-12-07
+
+### Added — the complete process, not just the refinement
+
+- xrdrefine.project: collects the FullProf four-piece set (`.pcr`,
+  `.cif`, `.sum`, `.hkl` plus `.dat/.prf/.out`) into a portable
+  folder with a hash manifest, parses `.hkl` and reproduces the
+  WinPLOTR-style multicolumn table (2theta, Yobs, Ycalc, Yobs-Ycalc,
+  background, Bragg positions).
+- xrdrefine.jade_fallback: decides when FullProf needs the Jade fallback
+  (Rwp/GoF gate or hard error), writes a Jade-ready input and a checklist,
+  and imports the cleaned two-column pattern Jade exports.
+- esults.json / esults.csv now include cell parameters **with e.s.d.**
+  parsed from the `.sum`, atoms, phase fractions and Bragg R.
+- Origin figure is now a complete workflow: observed/calculated/difference
+  plus a separate Bragg sheet, saved as a real `.opju` project.  The graph
+  is created with LabTalk `plotxy` and `add_plot` because a single
+  `plotxy` over several columns produced a spurious segment on this build.
+- `DataVault.stage` no longer sets the Windows read-only attribute (the
+  write guard remains); cleanup no longer fails with `WinError 5`.
+
 ## [0.2.0] — 2026-12-07
 
-### Changed — the architecture now follows the laboratory reality
+### Changed 鈥?the architecture now follows the laboratory reality
 
 Refinement is no longer re-implemented in Python.  The package is a
 **conductor** for the three programs that already do the physics.
@@ -25,8 +46,7 @@ Refinement is no longer re-implemented in Python.  The package is a
 - Added `xrdrefine.engines.origin`: Origin COM automation for the
   observed/calculated/difference figure, with an explicit ASCII + LabTalk
   fallback that is never described as an automated figure.
-- Added `xrdrefine.pipeline.run_joint_workflow`: vault → Jade → FullProf →
-  Origin, with a joint manifest and a mandatory integrity check.
+- Added `xrdrefine.pipeline.run_joint_workflow`: vault 鈫?Jade 鈫?FullProf 鈫?  Origin, with a joint manifest and a mandatory integrity check.
 - Added `xrdrefine.update`: release check, documented update plan, optional
   execution.
 - CLI: `xrdrefine joint`, `xrdrefine update`.
@@ -36,11 +56,11 @@ Refinement is no longer re-implemented in Python.  The package is a
 ### Validation
 
 - Joint workflow exercised on FullProf's own LaB6 lab-X-ray example
-  (Rwp ≈ 21.4 %), with the vault proving the source file is byte-identical.
+  (Rwp 鈮?21.4 %), with the vault proving the source file is byte-identical.
 - 52 tests, including vault tampering, PCR column preservation and the joint
   pipeline.
 
-## [0.1.0] — 2026-12-07
+## [0.1.0] 鈥?2026-12-07
 
 ### Added
 
@@ -61,5 +81,6 @@ Refinement is no longer re-implemented in Python.  The package is a
 ### Known limitations
 
 - Bruker `.raw`/`.brml` are not parsed natively (deliberate).
-- Line-broadening cross-checks are unreliable above ~1 µm or for heavily
+- Line-broadening cross-checks are unreliable above ~1 碌m or for heavily
   overlapping peaks; use Rietveld there.
+

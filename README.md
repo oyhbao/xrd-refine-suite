@@ -69,6 +69,41 @@ xrdrefine update
 
 ---
 
+## What one run produces
+
+```
+run_dir/
+├── project/                    # the four files FullProf leaves behind
+│   ├── sample.pcr   sample.cif   sample.sum   sample.hkl
+│   └── sample.dat   sample.prf   sample.out   project_manifest.json
+├── multicolumns.txt            # 2theta, Yobs, Ycalc, Yobs-Ycalc, Backg + Bragg positions
+├── results.json  results.csv   # R factors, cell ± e.s.d., atoms, phase fractions, Bragg R
+├── rietveld.opju               # Origin project with the Rietveld graph
+├── rietveld.png                # the rendered figure
+├── jade_checklist.md           # only when the fit needs the Jade fallback
+└── joint_manifest.json         # hashes, parameters, vault proof
+```
+
+`multicolumns.txt` is the table the WinPLOTR step produces: 2-theta, observed,
+calculated, observed − calculated, background, and the Bragg positions
+(2-theta, d, h, k, l, multiplicity) taken from `.hkl`.  It is what the Origin
+figure is built from.
+
+### Jade as the fallback
+
+FullProf is always tried first.  If `Rwp` exceeds the gate, `GoF` is far from
+1, or FullProf reports a hard error, the run writes `jade_checklist.md` and a
+Jade-ready `jade_input.txt`, and does **not** pretend the fit is publishable.
+The documented recovery is the one used in the lab:
+
+1. Jade: fit the background, find the peaks, fit the profile, inspect the
+   residual;
+2. Jade: `File -> Save -> Primary pattern as *.txt` (the cleaned 2θ/intensity
+   pair);
+3. feed that cleaned txt back and re-run FullProf.
+
+---
+
 ## What each bridge really does
 
 | Program | Interface | What `xrdrefine` does | What it does **not** do |

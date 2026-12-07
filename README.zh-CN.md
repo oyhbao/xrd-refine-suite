@@ -64,6 +64,37 @@ xrdrefine update
 
 ---
 
+## 一次运行产出什么
+
+```
+run_dir/
+├── project/                    # FullProf 工程四件套
+│   ├── sample.pcr   sample.cif   sample.sum   sample.hkl
+│   └── sample.dat   sample.prf   sample.out   project_manifest.json
+├── multicolumns.txt            # 2θ、Yobs、Ycalc、Yobs−Ycalc、背底 + 布拉格位置
+├── results.json  results.csv   # R 因子、晶胞 ± e.s.d.、原子、相含量、Bragg R
+├── rietveld.opju               # Origin 工程（含 Rietveld 图）
+├── rietveld.png                # 渲染出的图
+├── jade_checklist.md           # 仅在需要 Jade 补强时生成
+└── joint_manifest.json         # 哈希、参数、数据保全证明
+```
+
+`multicolumns.txt` 就是 WinPLOTR 那一步产出的表：2θ、实测、计算、实测−计算、
+背底，以及来自 `.hkl` 的布拉格位置（2θ、d、h、k、l、多重度）。Origin 图正是
+用这张表画出来的。
+
+### Jade 补强（FullProf 搞不定时）
+
+永远先跑 FullProf。若 Rwp 超过闸门、GoF 远离 1，或 FullProf 报硬错误，流程会
+写出 `jade_checklist.md` 与 `jade_input.txt`，并**明确标注当前结果未达发表标准**。
+补强路径就是实验室实际做法：
+
+1. Jade：扣背景、寻峰、峰形拟合、看残差；
+2. Jade：`File -> Save -> Primary pattern as *.txt`（干净的 2θ/强度两列）；
+3. 把这份干净 txt 交回，重跑 FullProf。
+
+---
+
 ## 三个引擎的真实分工
 
 | 软件 | 接口 | 本包做什么 | 本包**不**做什么 |

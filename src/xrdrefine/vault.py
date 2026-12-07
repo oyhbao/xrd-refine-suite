@@ -112,11 +112,14 @@ class DataVault:
             raise VaultViolation(
                 f"staged copy does not match the original: {target}"
             )
-        # Make the staged copy read-only as a second line of defence.
-        try:
-            os.chmod(target, 0o444)
-        except OSError:  # pragma: no cover - Windows may ignore chmod
-            pass
+        # On POSIX an extra read-only bit is cheap insurance.  On Windows the
+        # read-only attribute makes ordinary cleanup fail, and the write guard
+        # already prevents accidental modification, so it is skipped there.
+        if os.name != "nt":
+            try:
+                os.chmod(target, 0o444)
+            except OSError:  # pragma: no cover
+                pass
         record.staged = target
         return target
 

@@ -145,6 +145,16 @@ def test_joint_workflow_keeps_raw_untouched(tmp_path):
     assert result.fullprof["result"]["rwp"] > 0
     assert Path(result.jade_input).is_file()
     assert Path(result.manifest).is_file()
+    # Complete process: project bundle, multicolumns, results, Jade decision
+    assert result.project is not None
+    assert "project_manifest.json" in [
+        Path(p).name for p in Path(result.project["project_dir"]).iterdir()
+    ]
+    assert result.results is not None
+    assert result.results["Rwp"] > 0
+    assert Path(result.multicolumns).is_file()
+    assert (Path(result.workdir) / "results.csv").is_file()
+    assert result.jade_fallback is not None
 
 
 def test_origin_fallback_writes_ascii_and_script(tmp_path):
