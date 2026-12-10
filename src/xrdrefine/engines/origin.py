@@ -79,6 +79,8 @@ def plot_rietveld(
     title: str = "Rietveld refinement",
     visible: bool = False,
     theme: Optional[str] = None,
+    y_min: Optional[float] = None,
+    y_max: Optional[float] = None,
 ) -> OriginFigure:
     """Create an observed/calculated/difference figure inside Origin.
 
@@ -132,11 +134,13 @@ def plot_rietveld(
     bragg_plots = []
     if bragg_positions:
         for index, (label, positions) in enumerate(_bragg_pairs(bragg_positions)):
+            row_base = tick_base - index * 0.055 * span
+            row_top = row_base + 0.055 * span
             bx: list = []
             by: list = []
             for pos in positions:
-                bx.extend([float(pos), float(pos), float("nan")])
-                by.extend([tick_base, tick_top, float("nan")])
+                bx.extend([float(pos), float(pos), float("nan"), float("nan")])
+                by.extend([row_base, row_top, float("nan"), float("nan")])
             sheet = op.new_sheet("w", f"Bragg-{label}")
             sheet.from_list(0, bx, f"{label} 2theta", "degree")
             sheet.from_list(1, by, f"Bragg-{label}", "counts")
@@ -168,6 +172,11 @@ def plot_rietveld(
         graph.activate()
         op.lt_exec('layer.x.label$="2\\g(q) (degree)";')
         op.lt_exec('layer.y.label$="Intensity (a.u.)";')
+        op.lt_exec("layer.connect=0;")  # do not connect across missing values
+        if y_min is not None:
+            op.lt_exec(f"layer.y.from={y_min:g};")
+        if y_max is not None:
+            op.lt_exec(f"layer.y.to={y_max:g};")
     except Exception:  # pragma: no cover
         pass
 

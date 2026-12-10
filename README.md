@@ -144,6 +144,36 @@ Professional recipe (implemented in `xrdrefine.multiphase`):
 
 ---
 
+### Publication figures (main panel + two zooms)
+
+`xrdrefine.report` renders the layout used in the group's manuscript: one
+main panel (20-70 deg) with Observed / Calculated / Difference and the Bragg
+positions as separate tick rows, plus the two diagnostic windows at
+30.5-32.5 deg (R3c splitting) and 38-40 deg (Pm-3m peak):
+
+```python
+from xrdrefine.report import sum_summary, three_panel
+
+summary = sum_summary("R3C.sum")      # weighted Rwp from FullProf, not recomputed
+three_panel(
+    two_theta, observed, calculated,
+    bragg={"R3C": r3c_positions, "PM3M": pm3m_positions},
+    rwp=summary["Rwp"],
+    title="(a) R3C + PM3M",
+    out="figure2.png",
+)
+```
+
+**Never recompute Rwp with the unweighted formula.**  FullProf uses Poisson
+weights and the background-corrected Ynet, so an unweighted
+`sqrt(sum((o-c)^2)/sum(o^2))` can be *lower* than the quoted Rwp and can even
+reorder single-phase vs two-phase.  Always read the first ``Rwp:`` value from
+the ``.sum``: for the BFO-BT example the two-phase fit is 30.4 %, the PM3M-only
+fit 30.7 % and the R3c-only fit 37.3 % - i.e. the two-phase model is the best,
+as it must be.
+
+---
+
 ## What one run produces
 
 ```

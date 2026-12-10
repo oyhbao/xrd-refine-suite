@@ -79,12 +79,18 @@ def read_prf(path: str) -> PrfData:
 
     rows: List[List[float]] = []
     for line in lines[header_idx + 1 :]:
-        if not line.strip():
+        stripped = line.strip()
+        if not stripped or not stripped[0].isdigit():
             continue
-        vals = _floats(line)
-        if len(vals) < 3:
-            break
-        rows.append(vals)
+        values: List[float] = []
+        for token in re.split(r"[\t ]+", stripped):
+            try:
+                values.append(float(token))
+            except ValueError:
+                break
+        if len(values) < 3:
+            continue
+        rows.append(values)
 
     if not rows:
         raise ValueError(f"{path}: no numeric rows after the header")

@@ -36,6 +36,7 @@ from .pcref import PcrDocument
 from .peaks import PeakFit, find_peaks, fit_all_peaks, fit_peak, pseudo_voigt
 from .pipeline import JointResult, run_joint_workflow
 from .preprocess import polynomial_background, remove_background, snip_background, strip_ka2
+from .report import sum_summary, three_panel
 from .size_strain import caglioti_fit, scherrer_size, williamson_hall
 from .vault import DataVault, VaultViolation
 from .workflow import AnalysisReport, analyze_pattern
@@ -69,6 +70,8 @@ __all__ = [
     "scherrer_size",
     "snip_background",
     "strip_ka2",
+    "sum_summary",
+    "three_panel",
     "two_theta_from_hkl",
     "williamson_hall",
 ]

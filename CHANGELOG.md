@@ -1,8 +1,25 @@
-﻿# Changelog
+# Changelog
 
 All notable changes are documented here.  The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
+
+## [0.4.0] — 2026-12-10
+
+### Added
+
+- `xrdrefine.report.sum_summary`: reads the **weighted** Rp/Rwp/Rexp/Chi2 and
+  the per-phase fractions from a FullProf ``.sum``.
+- `xrdrefine.report.three_panel`: main fit (20-70 deg) with separate Bragg
+  tick rows plus the 30.5-32.5 deg and 38-40 deg diagnostic zoom windows.
+- `read_prf` no longer aborts on a malformed row; it skips it, so sparse or
+  page-broken ``.prf`` files are parsed without artificial gaps.
+
+### Fixed
+
+- The unweighted ``sqrt(sum((o-c)^2)/sum(o^2))`` must not be used as Rwp: it
+  disagrees with FullProf's weighted value and can invert the single-phase vs
+  two-phase ranking.  Documentation and tests now pin this down.
 
 ## [0.3.4] — 2026-12-07
 
