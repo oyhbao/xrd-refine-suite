@@ -140,34 +140,28 @@ def parse_sum(path: str) -> RietveldResult:
     result = RietveldResult()
 
     # --- reliability factors ----------------------------------------
-    markers = [i for i, line in enumerate(lines) if "BRAGG CONTRIBUTIONS" in line.upper()]
-    search_from = markers[0] if markers else 0
-    rmatch = None
-    for line in lines[search_from:]:
-        m = _R_FACTORS.search(line)
-        if m:
-            rmatch = m
-            break
-    if rmatch is None:
-        for line in lines:
-            m = _R_FACTORS.search(line)
-            if m:
-                rmatch = m
-                break
-    if rmatch:
-        result.rp, result.rwp, result.rexp, result.chi2 = (
-            float(v) for v in rmatch.groups()
-        )
-        result.gof = result.chi2
-
-    # conventional set (first occurrence) kept separately
+    # FullProf prints two blocks: the conventional full-pattern R factors
+    # first, then the subset of points carrying Bragg contributions.  The
+    # conventional block is the Rwp that must be quoted.
     for line in lines:
         m = _R_FACTORS.search(line)
         if m:
-            result.rp_bragg, result.rwp_bragg, result.rexp_bragg, result.chi2_bragg = (
+            result.rp, result.rwp, result.rexp, result.chi2 = (
                 float(v) for v in m.groups()
             )
+            result.gof = result.chi2
             break
+
+    # Bragg-contribution subset (second block) kept separately
+    markers = [i for i, line in enumerate(lines) if "BRAGG CONTRIBUTIONS" in line.upper()]
+    if markers:
+        for line in lines[markers[0]:]:
+            m = _R_FACTORS.search(line)
+            if m:
+                result.rp_bragg, result.rwp_bragg, result.rexp_bragg, result.chi2_bragg = (
+                    float(v) for v in m.groups()
+                )
+                break
 
     m = re.search(r"Number of global\s+refined parameters:\s*(\d+)", text)
     if m:
