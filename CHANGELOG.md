@@ -4,6 +4,26 @@ All notable changes are documented here.  The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] — 2026-12-13
+
+### Added
+
+- `xrdrefine.engines.jade_wpf`: a Jade-equivalent whole-pattern fit for when
+  the Jade GUI cannot be driven.  SNIP background + peak search + pseudo-Voigt
+  profile fits + peak table (`2theta`, `d`, `fwhm`, `eta`, `height`, `area`,
+  `area_percent`, e.s.d.) with a provenance JSON (input SHA-256, parameters).
+  The input pattern is never modified and repeated runs are bit-identical.
+- `tests/test_jade_wpf.py`: determinism, non-destructiveness, provenance and
+  report-file coverage.
+
+### Notes
+
+- The profile fit is explicitly **not** a Rietveld refinement; `area_percent`
+  is a local peak-area fraction.  Phase fractions still come from the
+  FullProf `.sum`.
+- `strip_ka2=True` is available but degraded the residual on the test data
+  (14.4 % → 32.4 %); the default keeps the measured K-alpha2 satellites.
+
 ## [0.5.0] — 2026-12-13
 
 ### Added

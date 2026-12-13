@@ -214,6 +214,25 @@ stats = region_residuals(two_theta, observed, calculated,
 These numbers are unweighted and only for **relative** model comparison; the
 authoritative weighted Rwp stays the first ``Rwp:`` value in the ``.sum``.
 
+### Jade without automation (whole-pattern fit substitute)
+
+Jade 6 registers no COM server, so its "Fit Background → Find Peaks → Fit Peak
+Profile" loop is reproduced numerically instead:
+
+```python
+from xrdrefine.engines.jade_wpf import whole_pattern_fit, write_wpf_report
+
+result = whole_pattern_fit(pattern, wavelength=1.54056, source="sample.dat")
+print(result.rwp, len(result.peaks))
+write_wpf_report(result, "out/")      # peaks.csv + curves.csv + report.json
+```
+
+The fit is profile-only (pseudo-Voigt on a SNIP background); `area_percent` is a
+local peak-area fraction, **not** a phase content.  The input file is hashed
+before and after and never modified; two runs on the same input give identical
+numbers.  Keep the Cu K-alpha2 satellite rows or model the doublet by Rietveld —
+naive `strip_ka2=True` degrades the residual (14.4 % → 32.4 % on the test data).
+
 ---
 
 ## What one run produces
