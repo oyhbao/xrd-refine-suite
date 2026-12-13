@@ -138,6 +138,33 @@ def write_jade_pattern(pattern: Pattern, path: str) -> str:
     return path
 
 
+def write_jade_classic(pattern: Pattern, path: str, title: str = "pattern") -> str:
+    """Write Jade's classic ASCII layout, the one Jade 6.5 actually reads.
+
+    Layout::
+
+        <title>
+        <start> <end> <step>
+        <intensity>
+        <intensity>
+        ...
+
+    The two-column form is rejected by Jade's importer ("Unable to Read Scan
+    ID"); this layout is registered with the scan ID taken from the title.
+    """
+    parent = os.path.dirname(os.path.abspath(path))
+    os.makedirs(parent, exist_ok=True)
+    x = np.asarray(pattern.two_theta, dtype=float)
+    y = np.asarray(pattern.intensity, dtype=float)
+    step = float(x[1] - x[0]) if len(x) > 1 else 0.02
+    with open(path, "w", encoding="ascii", newline="\r\n") as fh:
+        fh.write(f"{title}\n")
+        fh.write(f"{x[0]:.4f} {x[-1]:.4f} {step:.4f}\n")
+        for value in y:
+            fh.write(f"{value:.1f}\n")
+    return path
+
+
 def write_jade_peak_table(peaks: List[JadePeak], path: str) -> str:
     """Write a peak table in the layout Jade's ``Report`` dialog produces."""
     parent = os.path.dirname(os.path.abspath(path))

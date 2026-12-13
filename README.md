@@ -172,6 +172,48 @@ the ``.sum``: for the BFO-BT example the two-phase fit is 30.4 %, the PM3M-only
 fit 30.7 % and the R3c-only fit 37.3 % - i.e. the two-phase model is the best,
 as it must be.
 
+### Peak deconvolution (semi-quantitative 分峰)
+
+FullProf cannot always resolve overlapping reflections of different phases.
+For the publication figures the group deconvolutes the diagnostic window into
+Gaussian components with adjustable areas.  This is **not** a Rietveld
+refinement: report the areas as local peak-area fractions, never as phase
+contents.
+
+```python
+from xrdrefine.report import deconvolve, write_components
+
+result = deconvolve(
+    two_theta, observed,
+    n_peaks=2,
+    window=(30.5, 32.5),
+    centers=[31.585, 31.678],   # calculated reflections; +-0.05 deg
+    width_bounds=(0.15, 0.6),
+)
+for c in result.components:
+    print(c.center, c.fwhm, c.area_percent)
+write_components("components.csv", result)
+```
+
+If the calculated reflections are closer than the instrumental FWHM, a
+three-component fit collapses (one area goes to zero or a centre hits the
+bound).  That is the honest answer: report only the components the resolution
+supports.  Omitting `centers` frees the centres, which can over-fit; keep the
+calculated positions for a defensible figure.
+
+### Comparing models region by region
+
+```python
+from xrdrefine.report import region_residuals
+
+stats = region_residuals(two_theta, observed, calculated,
+                         regions={"main": (30.5, 32.5), "weak": (38.0, 40.0)})
+# {"main": {"rwp_unweighted": 7.1, ...}, "weak": {"rwp_unweighted": 38.1, ...}}
+```
+
+These numbers are unweighted and only for **relative** model comparison; the
+authoritative weighted Rwp stays the first ``Rwp:`` value in the ``.sum``.
+
 ---
 
 ## What one run produces

@@ -4,6 +4,30 @@ All notable changes are documented here.  The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] — 2026-12-13
+
+### Added
+
+- `xrdrefine.report.deconvolve`: constrained Gaussian peak deconvolution with
+  adjustable areas, for the semi-quantitative "分峰" figures.  Calculated
+  reflection positions are kept within `center_tolerance`; a shared FWHM is
+  refined with physical bounds; the result reports `area` and `area_percent`
+  separately from any Rietveld phase fraction.
+- `xrdrefine.report.region_residuals`: unweighted Rwp / max residual per
+  2theta window, so single-phase and two-phase models can be compared inside
+  the diagnostic regions (global weighted Rwp still comes from `.sum`).
+- `xrdrefine.report.write_components`: CSV export of centre/FWHM/height/area.
+- `xrdrefine.io.jade.write_jade_classic`: the classic ASCII layout
+  (title + `start end step` + one intensity per line) that Jade 6.5 actually
+  opens; `jade.write_input` now defaults to it (`style="classic"`).
+
+### Fixed
+
+- `jade.write_input` no longer emits the two-column layout by default: Jade
+  reported "Unable to Read Scan ID" for it.
+- `deconvolve` seeds free centres from the strongest local maxima; an evenly
+  spaced guess drifted to the window edge when components were close.
+
 ## [0.4.0] — 2026-12-10
 
 ### Added

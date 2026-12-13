@@ -25,7 +25,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from ..io.jade import JadePeak, read_jade_peaks, write_jade_pattern, write_jade_peak_table
+from ..io.jade import (
+    JadePeak,
+    read_jade_peaks,
+    write_jade_classic,
+    write_jade_pattern,
+    write_jade_peak_table,
+)
 from ..pattern import Pattern
 
 JADE_DEFAULT = os.environ.get(
@@ -76,10 +82,27 @@ def available(exe: str | os.PathLike = JADE_DEFAULT) -> bool:
     return Path(exe).is_file()
 
 
-def write_input(pattern: Pattern, path: str | os.PathLike) -> Path:
-    """Write a pattern Jade 6 can open (no BOM, LF endings, two columns)."""
+def write_input(
+    pattern: Pattern,
+    path: str | os.PathLike,
+    *,
+    style: str = "classic",
+    title: str = "xrd pattern",
+) -> Path:
+    """Write a pattern Jade 6 can open.
+
+    ``style="classic"`` (default) writes the title + ``start end step`` +
+    one-intensity-per-line layout; this is the only layout Jade 6.5 accepted
+    in testing ("Unable to Read Scan ID" otherwise).  ``style="columns"``
+    keeps the older two-column file for tools that prefer it.
+    """
     target = Path(path)
-    write_jade_pattern(pattern, str(target))
+    if style == "classic":
+        write_jade_classic(pattern, str(target), title=title)
+    elif style == "columns":
+        write_jade_pattern(pattern, str(target))
+    else:
+        raise ValueError(f"unknown Jade input style: {style!r}")
     return target
 
 

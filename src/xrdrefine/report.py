@@ -17,11 +17,10 @@ from __future__ import annotations
 
 import os
 import re
+from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence
 
 import numpy as np
-
-from .project import Reflection
 
 
 def sum_summary(path: str) -> Dict[str, object]:
@@ -137,4 +136,194 @@ def three_panel(
     return out
 
 
-__all__ = ["sum_summary", "three_panel"]
+def region_residuals(
+    two_theta: Sequence[float],
+    observed: Sequence[float],
+    calculated: Sequence[float],
+    regions: Dict[str, tuple] = None,
+) -> Dict[str, Dict[str, float]]:
+    """Residual statistics per 2theta window.
+
+    FullProf reports one weighted Rwp for the whole pattern; comparing *models*
+    needs the same metric inside the diagnostic windows.  These values are
+    unweighted and are meant for relative comparison only - quote the ``.sum``
+    value as the authoritative Rwp.
+    """
+    x = np.asarray(two_theta, dtype=float)
+    o = np.asarray(observed, dtype=float)
+    c = np.asarray(calculated, dtype=float)
+    windows = regions or {"full": (float(np.nanmin(x)), float(np.nanmax(x)))}
+    out: Dict[str, Dict[str, float]] = {}
+    for name, (lo, hi) in windows.items():
+        mask = np.isfinite(o) & (x >= lo) & (x <= hi)
+        if not np.any(mask):
+            continue
+        residual = o[mask] - c[mask]
+        out[name] = {
+            "rwp_unweighted": float(
+                np.sqrt(np.sum(residual**2) / np.sum(o[mask] ** 2)) * 100.0
+            ),
+            "max_abs_residual": float(np.max(np.abs(residual))),
+            "mean_residual": float(np.mean(residual)),
+            "n_points": int(np.sum(mask)),
+        }
+    return out
+
+
+@dataclass
+class Component:
+    """One Gaussian component of a deconvoluted peak group."""
+
+    center: float
+    fwhm: float
+    height: float
+    area: float
+    area_percent: float
+
+
+@dataclass
+class Deconvolution:
+    """Result of :func:`deconvolve`."""
+
+    components: List[Component]
+    background: tuple
+    rwp: float
+    x: np.ndarray
+    observed: np.ndarray
+    fit: np.ndarray
+
+
+def _gauss(x: np.ndarray, height: float, center: float, fwhm: float) -> np.ndarray:
+    return height * np.exp(-4.0 * np.log(2.0) * ((x - center) / fwhm) ** 2)
+
+
+def deconvolve(
+    two_theta: Sequence[float],
+    observed: Sequence[float],
+    *,
+    n_peaks: int = 2,
+    window: tuple = None,
+    centers: Sequence[float] = None,
+    center_tolerance: float = 0.05,
+    width: float = None,
+    width_bounds: tuple = (0.15, 0.6),
+) -> Deconvolution:
+    """Gaussian peak deconvolution of one peak group with adjustable areas.
+
+    Used for the semi-quantitative "分峰" figures: the fit is *not* a Rietveld
+    refinement and its areas must be reported as local peak-area fractions.
+
+    Parameters
+    ----------
+    centers:
+        Optional calculated reflection positions.  When given, each centre is
+        constrained to ``center +- center_tolerance``; otherwise centres move
+        freely inside the window.
+    width:
+        Optional common FWHM.  When omitted a single shared FWHM is refined.
+    """
+    from scipy.optimize import curve_fit
+
+    x = np.asarray(two_theta, dtype=float)
+    y = np.asarray(observed, dtype=float)
+    if window is not None:
+        lo, hi = window
+        mask = (x >= lo) & (x <= hi)
+        x, y = x[mask], y[mask]
+    else:
+        lo, hi = float(np.nanmin(x)), float(np.nanmax(x))
+    if len(x) < 10:
+        raise ValueError("deconvolve: window has too few points")
+
+    n = int(n_peaks)
+    if centers is None:
+        # seed from the strongest local maxima; an evenly spaced guess drifts
+        # to the window edge when the components are close together
+        from scipy.signal import find_peaks
+
+        peaks, _ = find_peaks(y, distance=max(1, len(x) // 50))
+        if len(peaks) >= n:
+            order = np.argsort(y[peaks])[::-1][:n]
+            chosen = np.sort(peaks[order])
+            guess = list(x[chosen])
+        else:
+            guess = list(np.linspace(lo + 0.2 * (hi - lo), hi - 0.2 * (hi - lo), n))
+        lower_c = [lo] * n
+        upper_c = [hi] * n
+    else:
+        if len(centers) != n:
+            raise ValueError("deconvolve: len(centers) must equal n_peaks")
+        guess = list(centers)
+        lower_c = [c - center_tolerance for c in centers]
+        upper_c = [c + center_tolerance for c in centers]
+
+    def model(xx, *p):
+        w = p[0]
+        cs = p[1 : 1 + n]
+        hs = p[1 + n : 1 + 2 * n]
+        b0, b1 = p[-2], p[-1]
+        out = b0 + b1 * (xx - 0.5 * (lo + hi))
+        for c, h in zip(cs, hs):
+            out = out + _gauss(xx, h, c, w)
+        return out
+
+    peak = float(np.nanmax(y))
+    p0 = [width if width else 0.25] + list(guess) + [peak * 0.5] * n + [float(np.nanmin(y)), 0.0]
+    lower = [width_bounds[0]] + lower_c + [0.0] * n + [-abs(peak), -abs(peak) / (hi - lo)]
+    upper = [width_bounds[1]] + upper_c + [peak * 3.0] * n + [abs(peak), abs(peak) / (hi - lo)]
+    if width is not None:
+        lower[0] = upper[0] = width
+
+    popt, _ = curve_fit(model, x, y, p0=p0, bounds=(lower, upper), maxfev=200000)
+    fit = model(x, *popt)
+    residual = y - fit
+    rwp = float(np.sqrt(np.sum(residual**2) / np.sum(y**2)) * 100.0)
+
+    w = float(popt[0])
+    cs = popt[1 : 1 + n]
+    hs = popt[1 + n : 1 + 2 * n]
+    areas = [float(h * w * np.sqrt(np.pi / (4.0 * np.log(2.0)))) for h in hs]
+    total = sum(areas) or 1.0
+    components = [
+        Component(
+            center=float(c),
+            fwhm=w,
+            height=float(h),
+            area=a,
+            area_percent=100.0 * a / total,
+        )
+        for c, h, a in zip(cs, hs, areas)
+    ]
+    components.sort(key=lambda item: item.center)
+    return Deconvolution(
+        components=components,
+        background=(float(popt[-2]), float(popt[-1])),
+        rwp=rwp,
+        x=x,
+        observed=y,
+        fit=fit,
+    )
+
+
+def write_components(path: str, result: Deconvolution) -> str:
+    """Write the deconvolution table (center/FWHM/height/area/area%)."""
+    os.makedirs(os.path.dirname(os.path.abspath(path)) or ".", exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("center_deg\tfwhm_deg\theight\tarea\tarea_percent\n")
+        for c in result.components:
+            fh.write(
+                f"{c.center:.4f}\t{c.fwhm:.4f}\t{c.height:.2f}\t"
+                f"{c.area:.3f}\t{c.area_percent:.2f}\n"
+            )
+    return path
+
+
+__all__ = [
+    "Component",
+    "Deconvolution",
+    "deconvolve",
+    "region_residuals",
+    "sum_summary",
+    "three_panel",
+    "write_components",
+]
