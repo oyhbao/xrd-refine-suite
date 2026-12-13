@@ -35,6 +35,18 @@ def test_sum_summary_reads_weighted_rwp_and_fractions(tmp_path):
     assert summary["Rwp"] == pytest.approx(30.4)
     assert summary["Chi2"] == pytest.approx(1.03)
     assert summary["fractions"] == pytest.approx([35.47, 64.53])
+    assert summary["fraction_esd"] == pytest.approx([0.94, 1.24])
+    assert summary["bragg_R"] == pytest.approx([27.9, 14.6])
+
+
+def test_sum_summary_ignores_weighted_average(tmp_path):
+    path = tmp_path / "sample.sum"
+    path.write_text(
+        SAMPLE_SUM + " Weighted Average Bragg R-factor:    21.00\n",
+        encoding="utf-8",
+    )
+    summary = sum_summary(str(path))
+    assert len(summary["fractions"]) == 2
     assert summary["bragg_R"] == pytest.approx([27.9, 14.6])
 
 

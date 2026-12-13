@@ -43,16 +43,22 @@ def sum_summary(path: str) -> Dict[str, object]:
             break
 
     fractions: List[float] = []
+    fraction_esd: List[float] = []
     bragg: List[float] = []
+    bragg_esd: List[float] = []
     for line in text.splitlines():
         if "Fract(%):" in line:
-            m = re.search(r"Fract\(%\):\s*([-\d.]+)", line)
+            m = re.search(r"Fract\(%\):\s*([-\d.]+)\(\s*([-\d.]+)\)", line)
             if m:
                 fractions.append(float(m.group(1)))
-        if "Bragg R-factor:" in line:
+                fraction_esd.append(float(m.group(2)))
+        if "Bragg R-factor:" in line and "Weighted" not in line:
             m = re.search(r"Bragg R-factor:\s*([-\d.]+)", line)
             if m:
                 bragg.append(float(m.group(1)))
+                m2 = re.search(r"Bragg R-factor:\s*[-\d.]+\s+Vol:\s*[-\d.]+\(\s*[-\d.]+\)", line)
+                # R-factor e.s.d. is not printed; keep NaN so the column exists
+                bragg_esd.append(float("nan"))
 
     return {
         "Rp": rp,
@@ -60,7 +66,9 @@ def sum_summary(path: str) -> Dict[str, object]:
         "Rexp": rexp,
         "Chi2": chi2,
         "fractions": fractions,
+        "fraction_esd": fraction_esd,
         "bragg_R": bragg,
+        "bragg_R_esd": bragg_esd,
     }
 
 
