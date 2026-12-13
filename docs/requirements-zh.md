@@ -28,9 +28,24 @@
 
 ## 4. 图版式对齐参考图一：三行两列，(a)(b)(c) 全谱、(d)(e)(f) 局部放大
 
-- **落地**：6 张单面板 Origin 图（`six_graphs.opju`）+ 拼版；或用 Origin
-  `Graph → Merge Graph Windows` 合成单页。
-- **验证**：成品图中 (a)(b)(c) 与 (d)(e)(f) 一一对应同一模型。
+- **落地**：6 张单面板 Origin 图（`six_panels_v3.opju`），每张面板都是 Origin 原生图；
+  拼成单页用 Origin 的 `Graph → Merge Graph Windows…`（2 列 × 3 行）。
+- **为什么合并要手动**：本机 Origin 2024 的 COM 层不暴露 Layout 页，`layer.left/top`
+  的单位是页面单位（6432×4923）而非百分比，脚本定位不可靠；`merge_graph` 生成的
+  是 Layout 页，originpro 无法保存。合并本身是 Origin 的 GUI 操作，符合“在软件中执行”。
+- **验证**：6 个面板 PNG 与 `.opju` 成对；合并后单页 PNG 与面板一一对应。
+
+## 4b. 与目标论文 Figure 2 的对应
+
+| 论文 Figure 2 | 本项目的文件 |
+|---|---|
+| (a) XRD 全谱 15–80° | `fullC_*.png`（20–70°） |
+| (b) (110)/(111) 放大 | `zoom4_*.png`（30.5–32.5°） |
+| (c–g) Rietveld 拟合 | `fullC_*.png` + `.sum` |
+| (h) 相含量条形图 | `phase_fractions.png`（35.49 / 64.51 %） |
+| 精修参数表 | `rietveld_parameters.csv`（含 e.s.d.） |
+| 六面板拼图 | `fig6_FINAL.png` |
+
 
 ## 5. 全谱图必须含：实验点、计算线、差值线、布拉格刻度行、相名图例、Rwp
 
