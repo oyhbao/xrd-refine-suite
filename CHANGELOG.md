@@ -4,6 +4,21 @@ All notable changes are documented here.  The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.1] — 2026-12-13
+
+### Added
+
+- `docs/requirements-zh.md`: the twelve hard requirements for a publishable
+  two-phase BF-BT analysis, each mapped to where it is enforced and how it is
+  verified, plus a delivery self-check list.
+- The repo skill (`skill/xrd-refinement/SKILL.md`) now carries the same rules
+  and points at the requirements document.
+
+### Fixed
+
+- `skill/xrd-refinement/SKILL.md` was stored as GBK-mojibake; rewritten as
+  UTF-8 and re-synced to the local skills directory.
+
 ## [0.6.0] — 2026-12-13
 
 ### Added

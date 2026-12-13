@@ -235,6 +235,16 @@ naive `strip_ka2=True` degrades the residual (14.4 % → 32.4 % on the test data
 
 ---
 
+## Requirements (验收标准)
+
+The hard requirements for a publishable two-phase BF-BT analysis — FullProf-only
+Rietveld, `.sum` weighted Rwp, Origin figures, the six-panel layout, the
+deconvolution rules and the "simulate it if it cannot be driven" rule — are
+written down in [`docs/requirements-zh.md`](docs/requirements-zh.md).  Every
+delivery is checked against that list, item by item.
+
+---
+
 ## What one run produces
 
 ```
